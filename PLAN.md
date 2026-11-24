@@ -169,9 +169,9 @@ and reached over an SSH tunnel (see `docker-compose.yml`).
 
 ## Testing
 
-Everything below runs in Docker on a Mac. **The stack has not been installed on a real Pi,
-and no real CNC control has connected to it yet.** The one thing confirmed on real hardware
-is the Pi 5 page-size problem (see Open items). Run it all again with
+Everything below runs in Docker on a Mac. On real hardware so far: the Pi 5 page-size problem
+(see Open items), and **real controls connected over SMB1 with NTLMv1: a Haas and the Siemens
+840D PCU 50 (Windows XP)**. FTP, FOCAS and RS-232 have not met a real control yet. Run it all again with
 `tests/run_all.sh --fullstack` (see `tests/README.md`).
 
 | Suite | What it covers |

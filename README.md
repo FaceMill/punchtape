@@ -350,8 +350,9 @@ network. The last full run passed everything:
 | Browser (Chromium): pages, JavaScript, upload/delete, FOCAS folders | 39 |
 | Full stack: simulated Pi, office PCs, CNC machines, rogue device, disaster-recovery drill | 53 |
 
-Details in [tests/README.md](tests/README.md). Not covered without hardware:
-the FOCAS library on a real Pi 5, real CNC controls other than Haas Classic, real USB serial adapters.
+Details in [tests/README.md](tests/README.md). Confirmed on real controls: SMB1
+shares from a Haas and from a Siemens 840D PCU 50 (Windows XP). Not yet tried on real hardware: FTP,
+FOCAS (the library on a real Pi 5 and a real FANUC control) and RS-232 through real USB serial adapters.
 
 ## Repository layout
 
