@@ -35,7 +35,7 @@ suite() {  # name, extra docker args, command
 echo "== Build images"
 FOCAS_PLATFORM=linux/arm/v7 "$PROJECT/host/build-images.sh" admin samba ftp focas >/dev/null || exit 1   # as host/install.sh builds
 # The same image for PCs (FANUC's x86-64 and 32-bit x86 builds), run under emulation here
-for p in amd64 386; do docker build -q --pull --network host --platform "linux/$p" -t "local/punchtape-focas:$p" "$PROJECT/focas" >/dev/null || exit 1; done
+for p in amd64 386; do docker build --pull --network host --platform "linux/$p" -t "local/punchtape-focas:$p" "$PROJECT/focas" >/dev/null || exit 1; done   # not -q: it hides why a build failed
 
 echo "== Static checks"
 ruff_out=$(docker run --rm -v "$PROJECT":/src:ro python:3.12-slim sh -c \
