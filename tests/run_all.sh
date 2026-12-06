@@ -77,7 +77,8 @@ docker run --rm -e PUNCHTAPE_DRY_RUN=1 -e PYTHONPATH=/app -e CNC_UID=2000 -e CNC
     "$INIT && python -c \"from punchtape import config, render
 s = config.load(); pw = {'siemens1': 'Ghost1x', 'haas1': 'Haas1x'}
 for m in s['machines']: m['password'] = pw.get(m['name'], m['password'])
-config.find_machine(s, 'siemens1')['dos_client'] = True; config.save(s); render.write_all(render.render_all(s))\"" >/dev/null 2>&1
+config.find_machine(s, 'siemens1')['dos_client'] = True; config.save(s); render.write_all(render.render_all(s))\"" >/dev/null \
+    || record "DOS client (setup for real Samba)" "FAIL (rendering the test config, see above)"
 suite "DOS client (real Samba)"  "-e CNC_UID=2000 -e CNC_GID=2000 -v $SCRATCH/dos:/gen:ro -v $T:/tests:ro --entrypoint /usr/bin/env local/punchtape-samba" "sh /tests/test_dos_samba.sh"
 mkdir -p "$SCRATCH/proj" && cp -R "$PROJECT/host" "$SCRATCH/proj/" && cp -R "$T" "$SCRATCH/proj/tests"
 suite "backup / restore drill"   "-v $SCRATCH/proj:/project:ro debian:bookworm-slim" \

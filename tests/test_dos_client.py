@@ -56,8 +56,10 @@ bad = config.load()
 config.find_machine(bad, "haas1")["dos_client"] = True
 check("only for" in (rejected(bad) or ""), "rejected on a non-PCU 50 machine")
 bad = config.load()
-config.find_machine(bad, "siemens1")["dos_client"] = "yes"
-check(rejected(bad) is not None, "rejected when not true/false")
+for v in ("yes", 1, 0):
+    bad = config.load()
+    config.find_machine(bad, "siemens1")["dos_client"] = v
+    check(rejected(bad) is not None, f"rejected when not true/false: {v!r}")
 
 # Web form: checkbox saved for the PCU 50, ignored for other types, steps shown on the machine page.
 config.set_admin_password_hash(generate_password_hash("correct-horse-1"))

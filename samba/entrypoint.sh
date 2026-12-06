@@ -32,21 +32,26 @@ grep -v '^[[:space:]]*\(#\|$\)' "$users" | while read -r user hash lm; do
         echo "WARNING: could not create user '$user'; skipped" >&2
         continue
     fi
+    # Under "set -e" every step that can fail is a condition, so one user's failure is a warning.
     tmp=$(head -c 18 /dev/urandom | base64)
-    printf '%s\n%s\n' "$tmp" "$tmp" | pdbedit -a -t -u "$user" >/dev/null
-    pdbedit -u "$user" --set-nt-hash="$hash" >/dev/null
+    if ! printf '%s\n%s\n' "$tmp" "$tmp" | pdbedit -a -t -u "$user" >/dev/null \
+            || ! pdbedit -u "$user" --set-nt-hash="$hash" >/dev/null; then
+        echo "WARNING: could not set the password of '$user'; it can't log in" >&2
+        continue
+    fi
     if [ -n "$lm" ]; then
         # pdbedit can't set a LAN Manager hash directly; importing an smbpasswd line can.
-        if printf '%s' "$lm" | grep -qx '[0-9A-F]\{32\}'; then
-            lmfile=$(mktemp)
-            # LCT = password last changed (hex time); 0 would mean "must change" and refuse logins.
-            printf '%s:%s:%s:%s:[U          ]:LCT-%08X:\n' "$user" "$(id -u "$user")" "$lm" "$hash" "$(date +%s)" > "$lmfile"
-            pdbedit -i "smbpasswd:$lmfile" >/dev/null
+        # LCT = password last changed (hex time); 0 would mean "must change" and refuse logins.
+        if printf '%s' "$lm" | grep -qx '[0-9A-F]\{32\}' && lmfile=$(mktemp) \
+                && printf '%s:%s:%s:%s:[U          ]:LCT-%08X:\n' \
+                    "$user" "$(id -u "$user")" "$lm" "$hash" "$(date +%s)" > "$lmfile" \
+                && pdbedit -i "smbpasswd:$lmfile" >/dev/null; then
             rm -f "$lmfile"
             echo "Samba user ready: $user (also DOS network client)"
             continue
         fi
-        echo "WARNING: bad LAN Manager hash for '$user'; DOS network client login will fail" >&2
+        rm -f "${lmfile:-}"
+        echo "WARNING: could not add the LAN Manager hash of '$user'; only its DOS network client login fails" >&2
     fi
     echo "Samba user ready: $user"
 done

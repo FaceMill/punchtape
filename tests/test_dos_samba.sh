@@ -17,7 +17,12 @@ cp /gen/* /etc/cnc/
 sed -i -e 's/interfaces = .*/interfaces = lo/' -e 's/hosts allow = .*/hosts allow = 127.0.0.1/' /etc/cnc/smb-cnc.conf
 apt-get -qq update >/dev/null && apt-get -qq install -y smbclient >/dev/null 2>&1
 SMB_ROLE=cnc /usr/local/bin/entrypoint.sh >/tmp/smbd.log 2>&1 &
-sleep 4
+# Wait for smbd to accept connections (users are created first), up to a minute.
+i=0
+until smbclient //127.0.0.1/haas1 -U haas1%Haas1x -m NT1 --option=clientminprotocol=NT1 -c exit >/dev/null 2>&1; do
+    i=$((i + 1)); [ "$i" -ge 60 ] && { echo "FAIL smbd did not start"; cat /tmp/smbd.log; exit 1; }
+    sleep 1
+done
 
 lm() { pdbedit -Lw | grep "^$1:" | cut -d: -f3; }
 check "siemens1 has a LAN Manager hash" ok test "$(lm siemens1)" = 302458DE20C4CEA8AAD3B435B51404EE
@@ -39,4 +44,4 @@ check "SMB3: password stays case-sensitive" fail smbclient //127.0.0.1/siemens1 
 }
 check "file written by the LANMAN client is there" ok test -f /srv/cnc/siemens1/ghost.txt
 
-[ "$fails" -eq 0 ] && echo "ALL PASSED" || echo "$fails FAILED"
+if [ "$fails" -eq 0 ]; then echo "ALL PASSED"; else echo "$fails FAILED"; exit 1; fi

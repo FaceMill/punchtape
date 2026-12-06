@@ -432,7 +432,7 @@ def validate(site):
             ips.add(ip)
             m["ip"] = str(ip)
 
-        if m.get("dos_client", False) not in (True, False):
+        if not isinstance(m.get("dos_client", False), bool):   # 1/0 would pass "in (True, False)"
             raise ValueError(f"{label}: DOS network client setting must be on or off")
         if m.get("dos_client") and m["type"] not in DOS_CLIENT_TYPES:
             raise ValueError(f"{label}: the DOS network client (Ghost backup) option is only for the "
