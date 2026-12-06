@@ -12,7 +12,15 @@
     hosts allow = {{ smb_machines | map(attribute='ip') | join(' ') or '127.0.0.1' }}
     smb ports = 445 139
 
+{% if dos_clients %}
+    # DOS network client ({{ dos_clients | map(attribute='name') | join(', ') }}: PCU 50 Ghost backup boot)
+    # speaks only LANMAN dialects and logs in with LAN Manager hashes. Only those accounts
+    # have a LAN Manager hash stored; every other account still needs NTLM.
+    server min protocol = LANMAN1
+    lanman auth = yes
+{% else %}
     server min protocol = NT1
+{% endif %}
     server max protocol = SMB3
     # Haas Classic and Windows XP authenticate with NTLMv1.
     ntlm auth = ntlmv1-permitted

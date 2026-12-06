@@ -243,6 +243,11 @@ def machine_from_form(existing=None):
     else:
         m.pop("serial", None)
 
+    if m["type"] in config.DOS_CLIENT_TYPES:
+        m["dos_client"] = bool(request.form.get("dos_client"))
+    else:
+        m.pop("dos_client", None)
+
     if m["type"] in MACHINE_TYPES and config.protocol(m) == "focas":
         m["focas"] = {"port": _form_number("focas_port", 8193), "timeout": _form_number("focas_timeout", 10),
                       "replace": bool(request.form.get("focas_replace")),

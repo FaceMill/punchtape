@@ -171,7 +171,7 @@ and reached over an SSH tunnel (see `docker-compose.yml`).
 
 Everything below runs in Docker on a Mac. On real hardware so far: the Pi 5 page-size problem
 (see Open items), and **real controls connected over SMB1 with NTLMv1: a Haas and the Siemens
-840D PCU 50 (Windows XP)**. FTP, FOCAS and RS-232 have not met a real control yet. Run it all again with
+840D PCU 50 (Windows XP)**, plus the PCU 50's DOS Ghost-backup client over LANMAN. FTP, FOCAS and RS-232 have not met a real control yet. Run it all again with
 `tests/run_all.sh --fullstack` (see `tests/README.md`).
 
 | Suite | What it covers |
@@ -315,8 +315,12 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image
 - **Windows XP PCU 50** is itself an unsupported OS. The isolated switch, with no
   gateway and no routing, is what protects it. Don't connect it to anything else.
 - **Haas Classic authentication**: NTLMv1 is allowed. If a control still fails, look
-  at the `samba-cnc` log. LANMAN auth (weaker still) can be added to
-  `admin/punchtape/conf_templates/smb-cnc.conf.j2` as a last resort.
+  at the `samba-cnc` log.
+- **PCU 50 Ghost backup** boots a DOS network client that needs LANMAN dialects and
+  LAN Manager hashes (weaker still). It is a per-machine opt-in, only for the PCU 50
+  type: only that account gets a LAN Manager hash, so every other login still needs
+  NTLM. Proven on the real PCU by hand (2026-12-04); the setting itself is tested
+  against real Samba with a LANMAN-only client.
 - **8.3 filenames** on older controls: name mangling is on (the default). Agree on a
   naming convention such as `O01234.NC`.
 - **Serial speed at high baud:** to stay within FANUC's XOFF limit the engine writes 4 bytes

@@ -276,6 +276,16 @@ def protocol(machine):
     return MACHINE_TYPES[machine["type"]]["protocol"]
 
 
+# Only the PCU 50's DOS service boot (Ghost backup over the network) needs LAN Manager logins.
+DOS_CLIENT_TYPES = {"siemens-840d-pcu50"}
+
+
+def dos_client(machine):
+    """True if this machine's account also accepts the DOS network client: LANMAN
+    dialects and a stored LAN Manager hash. Much weaker than NTLM, so it is opt-in."""
+    return machine["type"] in DOS_CLIENT_TYPES and machine.get("dos_client") is True
+
+
 def machines_by_protocol(site, proto):
     return [m for m in site["machines"] if protocol(m) == proto]
 
@@ -421,6 +431,12 @@ def validate(site):
                 raise ValueError(f"{label}: IP {ip} is already used by another machine")
             ips.add(ip)
             m["ip"] = str(ip)
+
+        if m.get("dos_client", False) not in (True, False):
+            raise ValueError(f"{label}: DOS network client setting must be on or off")
+        if m.get("dos_client") and m["type"] not in DOS_CLIENT_TYPES:
+            raise ValueError(f"{label}: the DOS network client (Ghost backup) option is only for the "
+                             f"{MACHINE_TYPES['siemens-840d-pcu50']['label']}")
 
         if proto in ("smb", "ftp") and not PASSWORD_RE.fullmatch(m["password"]):
             raise ValueError(f"{label}: password must be 1-14 letters, digits or symbols (no spaces or accents)")

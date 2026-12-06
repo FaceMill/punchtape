@@ -327,6 +327,22 @@ loadCnc();
       with "Reconnect at logon", connecting as user <span class="mono">{{ m.name }}</span>.</li>
     <li>Make the drive available in HMI Advanced (Services area / logical drive setup in your HMI version) and restart the HMI.</li>
   </ol>
+  <h3>Ghost backup over the network (service menu)</h3>
+  {% if m.dos_client %}
+  <p>The DOS network client is <strong>allowed</strong> for this machine. In the service menu's Ghost network settings:</p>
+  <ol>
+    <li>The PCU's own IP <span class="mono">{{ m.ip }}</span> and mask as above (the same as in Windows).</li>
+    <li>Server <span class="mono">CNCSRV</span> &mdash; a <strong>name</strong>, not the IP address: the DOS client
+      looks the server up by name and can't use an address.</li>
+    <li>Share <span class="mono">{{ m.name }}</span>, user <span class="mono">{{ m.name }}</span> and the password above,
+      workgroup/domain <span class="mono">{{ site.workgroup }}</span>, no domain logon.</li>
+  </ol>
+  <p class="hint">Finding <span class="mono">CNCSRV</span> by name needs <span class="mono">ENABLE_NMBD=yes</span> in the Pi's
+    <span class="mono">.env</span>. Turn the DOS client off again (Edit) when you don't need backups.</p>
+  {% else %}
+  <p>The DOS network client used by the service menu's Ghost backup is <strong>off</strong>. To back up over the network,
+    Edit this machine and allow it; the steps then appear here.</p>
+  {% endif %}
   {% elif t == 'siemens-operate' %}
   <ol>
     <li>Commissioning area: Network → Company network (X130): IP and mask as above, no gateway.</li>

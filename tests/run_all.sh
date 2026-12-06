@@ -43,7 +43,7 @@ ruff_out=$(docker run --rm -v "$PROJECT":/src:ro python:3.12-slim sh -c \
 grep -q "All checks passed" <<<"$ruff_out" && record "ruff (Python errors)" "PASS" || { echo "$ruff_out" | tail -5; record "ruff (Python errors)" "FAIL"; }
 docker run --rm -v "$PROJECT":/src:ro koalaman/shellcheck:stable -S warning /src/host/install.sh /src/host/setup-network.sh /src/host/setup-hotspot.sh /src/host/reset-admin-password.sh /src/host/update.sh \
     /src/host/backup.sh /src/host/restore.sh /src/host/setup-backup.sh /src/tests/test_backup.sh /src/tests/test_update.sh \
-    /src/samba/entrypoint.sh /src/ftp/entrypoint.sh /src/tests/run_all.sh /src/tests/fullstack.sh \
+    /src/samba/entrypoint.sh /src/ftp/entrypoint.sh /src/tests/test_dos_samba.sh /src/tests/run_all.sh /src/tests/fullstack.sh \
     && record "shellcheck" "PASS" || record "shellcheck" "FAIL"
 docker run --rm --cap-add NET_ADMIN -v "$PROJECT/host":/h:ro local/punchtape-admin nft -c -f /h/nftables-fallback.conf \
     && record "fallback firewall (nft -c)" "PASS" || record "fallback firewall (nft -c)" "FAIL"
@@ -71,6 +71,14 @@ suite "setup hotspot"            "$ADMIN" "$INIT && timeout 300 python /tests/te
 suite "companion apps"           "$ADMIN" "$INIT && timeout 300 python /tests/test_companions.py"
 suite "machine status polling"   "$ADMIN" "$INIT && timeout 300 python /tests/test_machine_status.py"
 suite "office server name"       "$ADMIN" "$INIT && timeout 300 python /tests/test_server_name.py"
+suite "DOS client (admin side)"  "$ADMIN" "$INIT && timeout 300 python /tests/test_dos_client.py"
+mkdir -p "$SCRATCH/dos"
+docker run --rm -e PUNCHTAPE_DRY_RUN=1 -e PYTHONPATH=/app -e CNC_UID=2000 -e CNC_GID=2000 -v "$SCRATCH/dos":/app/generated local/punchtape-admin sh -c \
+    "$INIT && python -c \"from punchtape import config, render
+s = config.load(); pw = {'siemens1': 'Ghost1x', 'haas1': 'Haas1x'}
+for m in s['machines']: m['password'] = pw.get(m['name'], m['password'])
+config.find_machine(s, 'siemens1')['dos_client'] = True; config.save(s); render.write_all(render.render_all(s))\"" >/dev/null 2>&1
+suite "DOS client (real Samba)"  "-e CNC_UID=2000 -e CNC_GID=2000 -v $SCRATCH/dos:/gen:ro -v $T:/tests:ro --entrypoint /usr/bin/env local/punchtape-samba" "sh /tests/test_dos_samba.sh"
 mkdir -p "$SCRATCH/proj" && cp -R "$PROJECT/host" "$SCRATCH/proj/" && cp -R "$T" "$SCRATCH/proj/tests"
 suite "backup / restore drill"   "-v $SCRATCH/proj:/project:ro debian:bookworm-slim" \
     "apt-get -qq update >/dev/null && apt-get -qq install -y restic python3 >/dev/null 2>&1 && bash /project/tests/test_backup.sh"

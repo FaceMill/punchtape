@@ -7,7 +7,7 @@ import subprocess
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from . import config
-from .ntlm import nt_hash
+from .ntlm import lm_hash, nt_hash
 
 GENERATED_DIR = os.environ.get("CNC_GENERATED_DIR", "/app/generated")
 FTP_PASSIVE_PORTS = (30000, 30049)
@@ -40,6 +40,12 @@ def sha512_crypt(name, password):
     return res.stdout.strip()
 
 
+def _cnc_user_line(m):
+    """"<name> <NT hash>", plus the LAN Manager hash for a DOS network client."""
+    hashes = [nt_hash(m["password"])] + ([lm_hash(m["password"])] if config.dos_client(m) else [])
+    return " ".join([m["name"], *hashes]) + "\n"
+
+
 def render_all(site):
     """Return {filename: (content, mode)}."""
     smb = config.machines_by_protocol(site, "smb")
@@ -50,7 +56,8 @@ def render_all(site):
            "serial_tcp_machines": serial_tcp, "cnc_ip": config.cnc_server_ip(site),
            "pasv_min": FTP_PASSIVE_PORTS[0], "pasv_max": FTP_PASSIVE_PORTS[1],
            "hotspot_subnet": config.HOTSPOT_SUBNET, "server_name": config.office_server_name(),
-           "companions": site.get("companions", [])}
+           "companions": site.get("companions", []),
+           "dos_clients": [m for m in smb if config.dos_client(m)]}
 
     def tpl(name):
         return _env.get_template(name).render(ctx)
@@ -61,7 +68,7 @@ def render_all(site):
         "vsftpd.conf": (tpl("vsftpd.conf.j2"), 0o644),
         "nftables.conf": (tpl("nftables.conf.j2"), 0o644),
         "office-users.txt": ("".join(f"{u['name']} {u['nt_hash']}\n" for u in site["office_users"]), 0o600),
-        "cnc-users.txt": ("".join(f"{m['name']} {nt_hash(m['password'])}\n" for m in smb), 0o600),
+        "cnc-users.txt": ("".join(_cnc_user_line(m) for m in smb), 0o600),
         "ftp-users.txt": ("".join(f"{m['name']} {sha512_crypt(m['name'], m['password'])} {m['ip']}\n" for m in ftp), 0o600),
     }
 

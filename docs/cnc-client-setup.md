@@ -75,6 +75,28 @@ The PCU 50 has two network ports:
 Windows XP uses SMB1 with NTLMv1 by default, which the CNC side accepts. No registry
 changes should be needed.
 
+### Ghost backup over the network (service menu)
+
+The PCU's hard-disk backup doesn't run in Windows: it boots the DOS service menu and
+uses the old DOS network client. That client is different from Windows XP in two ways:
+
+- It finds the server by **name only**. Given `192.168.50.1` it looks for a server
+  *called* "192.168.50.1" and finds nothing. Use the Pi's CNC-side name `CNCSRV`, and
+  set `ENABLE_NMBD=yes` in the Pi's `.env` (then `sudo docker compose up -d samba-cnc`)
+  so the Pi answers to that name.
+- It only speaks the LAN Manager protocols and logs in with a LAN Manager password
+  hash. The Pi refuses both unless you allow them for this machine: **Machines →
+  the PCU 50 → Edit → Allow the DOS network client**.
+
+Then, in the Ghost network settings of the service menu:
+- the PCU's IP: the same as in Windows (e.g. `192.168.50.13`), mask `255.255.255.0`
+- server `CNCSRV`, share `siemens1`, user `siemens1` and its password
+- workgroup/domain as on the machine's page in the admin app, no domain logon
+
+LAN Manager is much weaker than NTLM. Only this machine's login accepts it, only from
+its IP and only on the CNC switch; turn the option off when you don't need backups.
+The password isn't case-sensitive for the DOS client (it still is for Windows XP).
+
 ## Other control types
 
 The admin page has setup instructions for every supported control type

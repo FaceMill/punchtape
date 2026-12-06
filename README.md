@@ -345,13 +345,15 @@ network. The last full run passed everything:
 | FOCAS admin side / FOCAS bridge with FANUC's real library (ARM, x86-64, x86) | 43 / 45 × 3 |
 | Regression checks for every review finding (two reviews) | 40 + 20 |
 | Recycle folders / health + alert emails / appearance + logo | 21 / 33 / 33 |
+| DOS network client (PCU 50 Ghost): admin side / real Samba with a LANMAN-only client | 21 / 11 |
 | Backup/restore drill (real scripts + restic; wipe and restore, compare every file) | 24 |
 | Fuzzing: hostile configs through real `nft -c` and `testparm` | ~600 + ~1200, 0 failures |
 | Browser (Chromium): pages, JavaScript, upload/delete, FOCAS folders | 39 |
 | Full stack: simulated Pi, office PCs, CNC machines, rogue device, disaster-recovery drill | 53 |
 
 Details in [tests/README.md](tests/README.md). Confirmed on real controls: SMB1
-shares from a Haas and from a Siemens 840D PCU 50 (Windows XP). Not yet tried on real hardware: FTP,
+shares from a Haas and from a Siemens 840D PCU 50 (Windows XP), and the PCU 50's DOS
+service boot (Ghost backup) over LAN Manager, enabled by hand. Not yet tried on real hardware: FTP,
 FOCAS (the library on a real Pi 5 and a real FANUC control) and RS-232 through real USB serial adapters.
 
 ## Repository layout
@@ -388,7 +390,8 @@ At runtime the Pi also has `config/` (site configuration and secrets), `generate
 | Office PC: login refused | Enter the user as `CNC-FILES\<user>`. Error 1219: `net use * /delete`, then map again. |
 | Haas Classic: alarm 971 at power-up, or never connects | The control still has an old office server name or DNS: Remote Server Name and gateway `192.168.50.1`, DNS blank ([docs/cnc-client-setup.md](docs/cnc-client-setup.md#haas-classic-control)). |
 | Admin password forgotten | `sudo ./host/reset-admin-password.sh` on the Pi. |
-| Haas Classic login fails with the right password | Logs → `samba-cnc`. As a last resort add `lanman auth = yes` to `admin/punchtape/conf_templates/smb-cnc.conf.j2` and save any setting to re-render. |
+| Haas Classic login fails with the right password | Logs → `samba-cnc` for the reason. The Haas uses NTLMv1, which is allowed. |
+| PCU 50 Ghost backup (DOS service menu) can't connect | Server must be the name `CNCSRV`, not the IP; `ENABLE_NMBD=yes` in `.env`; tick "Allow the DOS network client" on the machine ([docs/cnc-client-setup.md](docs/cnc-client-setup.md#ghost-backup-over-the-network-service-menu)). |
 | Serial machine: nothing received / garbled | Logs → DNC activity; [docs/SERIAL-PORTS.md](docs/SERIAL-PORTS.md) troubleshooting table (cable, settings, alarms 086/087). |
 | FOCAS: "cannot connect (code -16)" | CNC IP/cable, FOCAS2 enabled on port 8193, `docker logs focas-bridge`. |
 | Locked out after a network change | Wait 2 minutes: unconfirmed changes revert automatically. |

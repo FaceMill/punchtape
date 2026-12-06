@@ -119,6 +119,14 @@
         Max 14 characters; older controls may have limits, so keep it simple.</div>
     </div>
 
+    <div data-show-type="siemens-840d-pcu50">
+      <label><input type="checkbox" name="dos_client" {{ 'checked' if m.dos_client }}>
+        Allow the DOS network client (Ghost backup from the PCU's service menu)</label>
+      <div class="hint">The service boot only speaks LAN Manager, which is much weaker than the login Windows XP uses.
+        Only this machine's login accepts it, only from its IP. Turn it on for backups, off when you don't need them.
+        Passwords are not case-sensitive for this client.</div>
+    </div>
+
     <div class="actions">
       <button>{{ 'Add machine' if new else 'Save changes' }}</button>
       <a class="btn secondary" href="{{ url_for('web.machines') if new else url_for('web.machine_detail', name=m.name) }}">Cancel</a>
@@ -155,6 +163,9 @@
     if (proto === "serial") keys.push("serial-" + transport.value);
     document.querySelectorAll("[data-show]").forEach(el => {
       el.style.display = el.dataset.show.split(" ").some(k => keys.includes(k)) ? "" : "none";
+    });
+    document.querySelectorAll("[data-show-type]").forEach(el => {
+      el.style.display = el.dataset.showType === type.value ? "" : "none";
     });
     document.querySelectorAll("[data-show-transport]").forEach(el => {
       el.style.display = proto === "serial" && el.dataset.showTransport === transport.value ? "" : "none";
