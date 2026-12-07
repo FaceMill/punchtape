@@ -64,6 +64,7 @@
     <a href="{{ url_for('web.logs') }}" class="{{ 'active' if ep == 'web.logs' }}">Logs</a>
     <a href="{{ url_for('web.settings') }}" class="{{ 'active' if ep.startswith('web.settings') }}">Settings</a>
     <a href="{{ url_for('web.account') }}" class="{{ 'active' if ep == 'web.account' }}">Account</a>
+    <a href="{{ url_for('web.help_page') }}" class="{{ 'active' if ep == 'web.help_page' }}">Help</a>
   </nav>
   <form method="post" action="{{ url_for('web.logout') }}">
     <input type="hidden" name="csrf" value="{{ csrf }}">

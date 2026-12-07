@@ -23,6 +23,7 @@ tests/fullstack.sh --clean     # remove the simulated Pi
 | `test_recycle.py` | Recycle folders: retention setting, emptying by age (counted from deletion), Empty now, symlink safety |
 | `test_review2_fixes.py` | One regression check per fix from the second review (network races, folder takeover, FOCAS ranges, …) |
 | `test_monitor.py` | Health checks (temperature, power, SSD, clock, UPS, backups, disk), Status-page Health card, alert emails against a fake mail server |
+| `test_help.py` | Help page: steps for every control type (shared with the machine pages), office PCs, Ghost backup with live state, troubleshooting |
 | `test_dos_client.py` | PCU 50 Ghost backup option: LAN Manager hash known answers, rendered Samba config and user file, validation, form and machine page |
 | `test_dos_samba.sh` | The same option in the real Samba image: a LANMAN-only client (like the DOS boot) logs in; other accounts and the NTLM/SMB3 paths unchanged |
 | `test_appearance.py` | Colour themes, accent colour, logo upload (PNG/JPEG only, SVG and oversized refused), public logo URL headers |

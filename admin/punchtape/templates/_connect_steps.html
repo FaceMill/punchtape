@@ -1,0 +1,118 @@
+{# Connection steps for one control type: t (type), m (machine: name, ip, focas), s (serial settings),
+   site, server_ip, netmask. Used on the machine page (real values) and on Help (placeholders). #}
+{% if t == 'haas-classic' %}
+<p>On the SETNG page, Network settings (around settings 900–916; check your machine's manual for the exact numbers):</p>
+<ol>
+  <li>CNC Network Name: a short unique name, e.g. <span class="mono">{{ m.name | upper }}</span></li>
+  <li>Obtain Address Automatically: <strong>OFF</strong>; IP, subnet mask, gateway and DNS as above</li>
+  <li>Domain/Workgroup <span class="mono">{{ site.workgroup }}</span></li>
+  <li>Remote Server Name <span class="mono">{{ server_ip }}</span> (the address, not a computer name),
+    Remote Share Path <span class="mono">{{ m.name | upper }}</span></li>
+  <li>User Name <span class="mono">{{ m.name | upper }}</span> and the password above. The keyboard has capitals only;
+    the share and user name work in capitals, and the password is typed exactly as shown.</li>
+  <li>Press WRITE/ENTER after each value, then power-cycle the control. The share appears as the network device
+    in List Program. Open the settings again to check they were kept.</li>
+</ol>
+<p class="hint">Alarm 971 at power-up, or no connection: the control still has settings from an old office network
+  (a server name such as a Windows PC's, office DNS servers). Replace every one of them with the values above.</p>
+{% elif t == 'haas-ngc' %}
+<ol>
+  <li>Press SETTING, then go to the <strong>Network</strong> tab. Under <strong>Wired Connection</strong>: DHCP Off; IP, subnet mask and gateway as above. Apply.</li>
+  <li>On the <strong>Net Share</strong> tab: Remote Net Share Enabled On; Remote Server Name <span class="mono">{{ server_ip }}</span>;
+    Remote Share Path <span class="mono">{{ m.name }}</span>; Remote User Name and Password as above; Domain <span class="mono">{{ site.workgroup }}</span>. Apply.</li>
+  <li>In Device Manager (LIST PROGRAM), the <strong>Net Share</strong> tab shows the folder.</li>
+</ol>
+{% elif t == 'siemens-840d-pcu50' %}
+<p>On the PCU 50 (Windows XP and HMI Advanced). Windows access usually needs the service/OEM login.</p>
+<ol>
+  <li>Exit to Windows. In Network Connections, open the <strong>company network</strong> adapter (usually <em>Eth 1</em>).
+    <strong>Do not change the system network adapter</strong> (Eth 2, 192.168.214.x), which connects to the NCU and machine control panel.</li>
+  <li>Set the IP and mask as above, with no gateway and no DNS.</li>
+  <li>Map a network drive (e.g. <span class="mono">N:</span>) to <span class="mono">\\{{ server_ip }}\{{ m.name }}</span>
+    with "Reconnect at logon", connecting as user <span class="mono">{{ m.name }}</span>.</li>
+  <li>Make the drive available in HMI Advanced (Services area / logical drive setup in your HMI version) and restart the HMI.</li>
+</ol>
+{% elif t == 'siemens-operate' %}
+<ol>
+  <li>Commissioning area: Network → Company network (X130): IP and mask as above, no gateway.</li>
+  <li>Commissioning → HMI → <strong>Logical drives</strong>: add a drive of type <em>USB/network: Windows network</em>,
+    path <span class="mono">//{{ server_ip }}/{{ m.name }}</span>, user <span class="mono">{{ m.name }}</span> and the password above.
+    Choose the access level and soft-key text you want.</li>
+  <li>Save and restart HMI Operate. The drive appears in Program Manager.</li>
+</ol>
+{% elif t == 'heidenhain-tnc' %}
+<ol>
+  <li>Program Management → <strong>Net</strong> (enter the code number for network settings if asked). Set the X26 interface IP and mask as above, no gateway.</li>
+  <li>Define a network connection: Mount device <em>SMB</em> (Windows share), server <span class="mono">{{ server_ip }}</span>,
+    share <span class="mono">{{ m.name }}</span>, user <span class="mono">{{ m.name }}</span> plus the password, Workgroup <span class="mono">{{ site.workgroup }}</span>, Auto mount on.</li>
+  <li>The drive appears in Program Management. Older iTNC 530 controls use SMB1, newer TNC 640/620 use SMB2/3; both work.</li>
+</ol>
+{% elif t == 'windows-cnc' %}
+<ol>
+  <li>Exit to Windows (usually needs the maintenance/OEM login). Set the network adapter that faces the shop network:
+    IP and mask as above, no gateway. Don't change adapters that connect internal machine components.</li>
+  <li>Map a network drive to <span class="mono">\\{{ server_ip }}\{{ m.name }}</span> with "Reconnect at logon",
+    user <span class="mono">{{ m.name }}</span> and the password above.</li>
+  <li>Select the mapped drive in the control's program/file manager (Mazak: Data I/O; Okuma: File manager; Hurco: Program Manager).</li>
+</ol>
+{% elif t in ('fanuc-dataserver', 'fanuc-embedded') %}
+{% set port_key = 'ETHBRD / Data Server board' if t == 'fanuc-dataserver' else 'EMBED (embedded Ethernet)' %}
+<ol>
+  <li>SYSTEM → <strong>[+]</strong> → <strong>[ETHPRM]</strong> (or [EMBED]/[ETHBRD]), interface <strong>{{ port_key }}</strong>, COMMON screen:
+    IP address and subnet mask as above, router blank.</li>
+  <li>FTP TRANSFER (host) screen, connection 1: Host name <span class="mono">{{ server_ip }}</span>, Port 21,
+    User <span class="mono">{{ m.name }}</span>, Password as above, Login folder blank.</li>
+  {% if t == 'fanuc-dataserver' %}
+  <li>Data Server settings: set the data server mode to <strong>FTP</strong> mode, so the Data Server works directly on the Pi's folder.</li>
+  <li>Parameter 20 (I/O channel) = <strong>5</strong> (Data Server) for input/output, or select the Data Server device in the program directory.</li>
+  <li>For DNC operation of large programs, select the data server as the DNC device and run directly from the Pi's folder.</li>
+  {% else %}
+  <li>Parameter 20 (I/O channel) = <strong>9</strong> (embedded Ethernet).</li>
+  <li>In EDIT mode, program directory → <strong>[DEVICE]</strong> → <strong>[EMBED]</strong> (host) lists the Pi's folder. Read and punch programs from there.</li>
+  {% endif %}
+  <li>Power-cycle if the control asks. Screen and parameter names vary by series (0i-D/F, 30i/31i/32i); check the FANUC Ethernet manual.</li>
+</ol>
+{% elif t == 'fanuc-focas' %}
+<ol>
+  <li>SYSTEM → <strong>[+]</strong> → <strong>[ETHPRM]</strong> (or [EMBED]), embedded Ethernet port, COMMON screen:
+    IP address <span class="mono">{{ m.ip }}</span>, subnet mask <span class="mono">{{ netmask }}</span>, router blank.</li>
+  <li><strong>FOCAS2</strong> screen: TCP port <span class="mono">{{ m.focas.port }}</span>. Leave UDP and the time interval at 0.</li>
+  <li>Power-cycle the CNC if it asks. FOCAS2 over embedded Ethernet is standard on 0i-D/F and 30i/31i/32i.
+    Older 16i/18i/21i need the Ethernet board or option.</li>
+  <li>To write programs, turn the program-protect (memory protect) key off. Programs O8000–O9999 may also be
+    protected by parameter 3202 (NE8/NE9).</li>
+  <li>Writing or deleting the program the CNC is running is refused. Reset the CNC first.</li>
+</ol>
+{% elif t == 'ftp-other' %}
+<ol>
+  <li>Set the control's Ethernet IP and mask as above, with no gateway.</li>
+  <li>In the control's host/FTP settings (e.g. Mitsubishi M70/M80 "Host" parameters, Brother "FTP" settings): host <span class="mono">{{ server_ip }}</span>,
+    port 21, user <span class="mono">{{ m.name }}</span>, password as above, directory <span class="mono">/</span>.</li>
+  <li>If the control asks for a host type or list format, choose UNIX (or Automatic).</li>
+</ol>
+{% elif t in ('fanuc-rs232', 'serial-other') %}
+<ol>
+  <li><strong>Cable:</strong> a null modem. For XON/XOFF (Fanuc, Haas), wire TXD↔RXD and GND
+    (adapter DB9 3→2, 2→3, 5→7 at a CNC DB25). Jumper RTS–CTS, and DTR–DSR–DCD, at <em>both</em> ends.
+    Without the CNC-side jumpers, a Fanuc stops with alarm 086 (DR signal off). See <span class="mono">docs/SERIAL-PORTS.md</span> for RTS/CTS wiring.</li>
+  {% if t == 'fanuc-rs232' %}
+  <li><strong>Fanuc (0i/16i/18i/21i/30i):</strong> parameter 0020 = I/O channel (0). For channel 0:
+    0101 bit 0 = 1 (2 stop bits), 0102 = 0 (RS-232 with DC1–DC4 codes), 0103 = baud (10 = 4800, 11 = 9600, 12 = 19200).
+    ISO code, even parity, 7 data bits, XON/XOFF. Drip-feed runs in REMOTE (RMT/TAPE) mode.</li>
+  {% else %}
+  <li><strong>Haas:</strong> settings 11 (baud), 12 (parity), 13 (stop bits), 14 (synchronization = XON/XOFF), 37 (data bits);
+    55 (Enable DNC from MDI) = ON. Punch the request from LIST PROG → Send RS-232. Enter DNC by pressing MDI/DNC twice, then Cycle Start.
+    Other controls: set the RS-232 port to match the line settings above.</li>
+  {% endif %}
+  <li><strong>Call a program from the machine:</strong> make a small program with the request comment and punch it out:
+    <pre class="mono" style="margin:6px 0">%
+O9999 (SEND O1234)
+M30
+%</pre>
+    <span class="mono">SEND</span> accepts an exact file name, a name without extension, or a program number. Within the send delay
+    ({{ s.send_delay | round(1) }} s), switch the control to DNC/Remote/Tape mode and press Cycle Start. The Pi streams the file as the machine runs it.</li>
+  <li><strong>Save a program to the Pi:</strong> just punch it out. It lands in <span class="mono">{{ m.name }}/received/</span>
+    as <span class="mono">O&lt;number&gt;_&lt;date-time&gt;.nc</span>.</li>
+  <li><strong>Abort:</strong> reset the control and punch the call program again (the old send is dropped), or press Cancel send above.</li>
+</ol>
+{% endif %}

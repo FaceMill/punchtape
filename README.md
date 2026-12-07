@@ -157,6 +157,7 @@ to the server below.*
 | **Logs** | DNC activity (requests, sends, receives, port errors) and the last lines of every service's log. |
 | **Settings** | **Appearance**: colour theme (Blue, Slate, Forest, Safety orange, Dark, High contrast), optional accent colour, optional logo (PNG/JPEG, shown in the header, login page and printed setup sheets). **Recycle bin**: totals, **automatic emptying** of files deleted more than N days ago (default **60**, 0 = off), **Empty now**. **Alert emails**: SMTP settings and a test button; new, resolved and daily-repeated critical problems are emailed. |
 | **Account** | Change the admin password. Forgotten: `sudo ./host/reset-admin-password.sh` on the Pi. |
+| **Help** | Setup steps for every control type and for office PCs, filled in with this Pi's addresses; the Siemens PCU 50 Ghost backup (with whether it is ready); a troubleshooting table. |
 
 ![The Network page: office side with DHCP or static addressing and allowed office subnets, applied with a 2-minute rollback, and the CNC side with the server's address and every machine's address](docs/img/network.png)
 
@@ -345,7 +346,8 @@ network. The last full run passed everything:
 | FOCAS admin side / FOCAS bridge with FANUC's real library (ARM, x86-64, x86) | 43 / 45 × 3 |
 | Regression checks for every review finding (two reviews) | 40 + 20 |
 | Recycle folders / health + alert emails / appearance + logo | 21 / 33 / 33 |
-| DOS network client (PCU 50 Ghost): admin side / real Samba with a LANMAN-only client | 21 / 11 |
+| DOS network client (PCU 50 Ghost): admin side / real Samba with a LANMAN-only client | 23 / 11 |
+| Help page (every control type, Ghost backup, machine pages from the shared steps) | 29 |
 | Backup/restore drill (real scripts + restic; wipe and restore, compare every file) | 24 |
 | Fuzzing: hostile configs through real `nft -c` and `testparm` | ~600 + ~1200, 0 failures |
 | Browser (Chromium): pages, JavaScript, upload/delete, FOCAS folders | 39 |

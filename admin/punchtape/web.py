@@ -943,6 +943,19 @@ def users():
                            share_host=config.office_hostname() or "<pi>")
 
 
+@bp.get("/help")
+@login_required
+def help_page():
+    site = config.load()
+    # Placeholders stand in for one machine's values in the shared connection steps.
+    example = {"name": "<name>", "ip": "<machine IP>", "password": "", "focas": config.normalize_focas(None)}
+    return render_template("help.html", site=site, example=example, serial=SERIAL_DEFAULTS,
+                           server_ip=config.cnc_server_ip(site), netmask=str(config.cnc_network(site).netmask),
+                           server_name=config.office_server_name(), share_host=config.office_hostname() or "<pi>",
+                           nmbd_on=os.environ.get("ENABLE_NMBD", "no") == "yes",
+                           pcus=[m for m in site["machines"] if m["type"] in config.DOS_CLIENT_TYPES])
+
+
 @bp.post("/users/add")
 @login_required
 def user_add():

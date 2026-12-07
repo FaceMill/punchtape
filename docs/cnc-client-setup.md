@@ -77,6 +77,8 @@ changes should be needed.
 
 ### Ghost backup over the network (service menu)
 
+One-page version with troubleshooting: [GHOST-BACKUP.md](GHOST-BACKUP.md). The admin app's **Help** page has the same, with this Pi's values.
+
 The PCU's hard-disk backup doesn't run in Windows: it boots the DOS service menu and
 uses the old DOS network client. That client is different from Windows XP in two ways:
 

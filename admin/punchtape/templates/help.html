@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Help{% endblock %}
+{% block content %}
+<h1>Help</h1>
+<p class="muted">How to connect machines and office PCs to this Pi. Values shown are this Pi's own settings.
+  Each machine's page has the same steps with its exact values, and a <em>Print setup sheet</em> button.</p>
+
+<div class="card">
+  <h2>Contents</h2>
+  <ol>
+    <li><a href="#new-machine">Adding a machine</a></li>
+    <li><a href="#values">Values every machine uses</a></li>
+    <li><a href="#controls">Connecting each type of control</a></li>
+    <li><a href="#office">Office PCs</a></li>
+    <li><a href="#ghost">Siemens PCU 50: Ghost backup over the network</a></li>
+    <li><a href="#trouble">When something doesn't connect</a></li>
+  </ol>
+</div>
+
+<div class="card" id="new-machine">
+  <h2>1. Adding a machine</h2>
+  <ol>
+    <li>Plug the control into the CNC switch (the Pi's CNC side, not the office network).</li>
+    <li><a href="{{ url_for('web.machine_new') }}">Machines &rarr; Add machine</a>: pick the control type, keep the suggested
+      IP address or enter the one the control already has, and save. A password is generated if you leave it blank.</li>
+    <li>Open the machine's page and <strong>Print setup sheet</strong>. Enter those values on the control
+      (<a href="#controls">steps per control type</a>).</li>
+    <li>Check the <a href="{{ url_for('web.dashboard') }}">Status</a> page: the machine shows as reachable, and connected once it logs in.</li>
+  </ol>
+  <p class="hint">The machine's name is also its share name and user name. Its IP must match the one saved here:
+    the firewall ignores any other address.</p>
+</div>
+
+<div class="card" id="values">
+  <h2>2. Values every machine uses</h2>
+  <table>
+    <tr><th>Pi address (server)</th><td class="mono">{{ server_ip }}</td></tr>
+    <tr><th>Subnet mask</th><td class="mono">{{ netmask }}</td></tr>
+    <tr><th>Machine IP</th><td>its own, from its page, in <span class="mono">{{ site.cnc.address }}</span></td></tr>
+    <tr><th>Gateway</th><td>blank (<span class="mono">0.0.0.0</span>). <strong>Haas Classic:</strong>
+      <span class="mono">{{ server_ip }}</span>, it doesn't connect without one</td></tr>
+    <tr><th>DNS</th><td>blank</td></tr>
+    <tr><th>Network share (SMB)</th><td><span class="mono">\\{{ server_ip }}\&lt;name&gt;</span>, user
+      <span class="mono">&lt;name&gt;</span>, workgroup/domain <span class="mono">{{ site.workgroup }}</span></td></tr>
+    <tr><th>FTP</th><td>host <span class="mono">{{ server_ip }}</span>, port 21, user <span class="mono">&lt;name&gt;</span>,
+      folder <span class="mono">/</span>, passive or active</td></tr>
+    <tr><th>Server name (only if a control can't use an address)</th><td><span class="mono">CNCSRV</span>
+      {% if nmbd_on %}<span class="pill ok">name lookup on</span>{% else %}<span class="pill idle">name lookup off</span>
+      &mdash; set <span class="mono">ENABLE_NMBD=yes</span> in the Pi's <span class="mono">.env</span>{% endif %}</td></tr>
+  </table>
+  <p class="hint">Older controls want short names: 8.3 style such as <span class="mono">O01234.NC</span> or <span class="mono">PART1.MPF</span>.</p>
+</div>
+
+<div class="card" id="controls">
+  <h2>3. Connecting each type of control</h2>
+  <p class="muted">In the steps, <span class="mono">&lt;name&gt;</span> is the machine's name and "as above" means the values
+    in section 2 and the machine's page.</p>
+  {% for proto, proto_desc in protocols.items() %}
+  <h3>{{ proto_desc }}</h3>
+  {% for key, info in machine_types.items() if info.protocol == proto %}
+  {% set t = key %}{% set m = example %}{% set s = serial %}
+  <details id="type-{{ key }}">
+    <summary><strong>{{ info.label }}</strong>
+      {% set here = site.machines | selectattr('type', 'equalto', key) | list %}
+      {% if here %}<span class="muted">&mdash; here:
+        {% for x in here %}<a href="{{ url_for('web.machine_detail', name=x.name) }}">{{ x.label }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
+    </summary>
+    {% include "_connect_steps.html" %}
+    {% if key == 'siemens-840d-pcu50' %}<p>Disk backup with Ghost: see <a href="#ghost">section 5</a>.</p>{% endif %}
+  </details>
+  {% endfor %}
+  {% endfor %}
+  <p class="hint">More detail, including serial cable wiring, is in the project's <span class="mono">docs/</span> folder
+    (<span class="mono">cnc-client-setup.md</span>, <span class="mono">SERIAL-PORTS.md</span>).</p>
+</div>
+
+<div class="card" id="office">
+  <h2>4. Office PCs</h2>
+  <table>
+    <tr><th>Folder</th><td class="mono">\\{{ share_host }}\CNC</td></tr>
+    <tr><th>User name</th><td><span class="mono">{{ server_name }}\&lt;user&gt;</span>, with the
+      <span class="mono">{{ server_name }}\</span> in front</td></tr>
+    <tr><th>Password</th><td>set on <a href="{{ url_for('web.users') }}">Office users</a></td></tr>
+  </table>
+  <p class="hint">In <em>Map network drive</em>, tick <em>Connect using different credentials</em>. Command prompt:
+    <span class="mono">net use Z: \\{{ share_host }}\CNC /user:{{ server_name }}\&lt;user&gt; * /persistent:yes</span>.
+    Error 1219: run <span class="mono">net use * /delete</span>, then map again.</p>
+</div>
+
+<div class="card" id="ghost">
+  <h2>5. Siemens PCU 50: Ghost backup over the network</h2>
+  <p>The PCU 50's disk backup runs from the <strong>DOS service menu</strong>, not from Windows XP. Its DOS network client
+    needs three things XP doesn't:</p>
+  <table>
+    <tr><th>The DOS client</th><th>Without the fix</th><th>Fix</th></tr>
+    <tr><td>finds the server <strong>by name only</strong>; given an IP it looks for a server <em>called</em> that IP</td>
+      <td>no answer, it never logs in</td><td>server <span class="mono">CNCSRV</span>, name lookup on</td></tr>
+    <tr><td>speaks only the old <strong>LANMAN</strong> protocols</td><td>the Pi closes the connection at once</td>
+      <td rowspan="2">"Allow the DOS network client" on the machine</td></tr>
+    <tr><td>logs in with a <strong>LAN Manager</strong> password hash</td><td>login refused</td></tr>
+  </table>
+
+  <h3>On the Pi (once)</h3>
+  <ol>
+    <li>Name lookup:
+      {% if nmbd_on %}<span class="pill ok">on</span>
+      {% else %}<span class="pill bad">off</span> set <span class="mono">ENABLE_NMBD=yes</span> in the Pi's <span class="mono">.env</span>,
+        then <span class="mono">sudo docker compose up -d samba-cnc</span>{% endif %}</li>
+    <li>On the PCU's machine page: <strong>Edit &rarr; Allow the DOS network client &rarr; Save.</strong>
+      {% for p in pcus %}<br><a href="{{ url_for('web.machine_detail', name=p.name) }}">{{ p.label }}</a>:
+        {% if p.dos_client %}<span class="pill ok">allowed</span>{% else %}<span class="pill idle">off</span>{% endif %}
+      {% else %}<br><span class="muted">No PCU 50 machine has been added yet.</span>{% endfor %}</li>
+  </ol>
+
+  <h3>On the PCU: Ghost network settings in the service menu</h3>
+  <table>
+    <tr><th>PCU IP / mask</th><td>the <strong>same as in Windows</strong> (the IP saved here), <span class="mono">{{ netmask }}</span></td></tr>
+    <tr><th>Server</th><td><span class="mono">CNCSRV</span> &mdash; the name, <strong>not</strong> <span class="mono">{{ server_ip }}</span></td></tr>
+    <tr><th>Share, user, password</th><td>the machine's name and password, e.g.
+      {% if pcus %}<span class="mono">{{ pcus[0].name }}</span>{% else %}<span class="mono">siemens1</span>{% endif %}</td></tr>
+    <tr><th>Workgroup / domain</th><td><span class="mono">{{ site.workgroup }}</span>, domain logon <strong>off</strong></td></tr>
+    <tr><th>Image file name</th><td>8.3 for DOS, e.g. <span class="mono">PCU50_01.GHO</span></td></tr>
+  </table>
+
+  <h3>If Ghost doesn't connect</h3>
+  <p>On the Pi: <span class="mono">sudo tcpdump -ni eth1 host &lt;PCU IP&gt;</span> (install with
+    <span class="mono">sudo apt-get install -y tcpdump</span>), then try again.</p>
+  <table>
+    <tr><th>What you see</th><th>Cause</th></tr>
+    <tr><td>Nothing</td><td>PCU not on the network: cable, link light, IP or mask in the Ghost settings</td></tr>
+    <tr><td>Port 137 broadcasts, no answer</td><td>Server not <span class="mono">CNCSRV</span>, name lookup off, or the PCU's IP isn't the one saved here</td></tr>
+    <tr><td>Port 139 opens, then closes at once</td><td>"Allow the DOS network client" is off</td></tr>
+    <tr><td>Port 139, then a login error</td><td>Password, or user isn't the machine name: see <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; samba-cnc</td></tr>
+  </table>
+
+  <h3>Limitations</h3>
+  <ul>
+    <li><strong>Weak security.</strong> LAN Manager is easily cracked. Only this machine's login accepts it, only from its IP,
+      only on the CNC switch. Turn it off when you aren't taking backups.</li>
+    <li>Passwords aren't case-sensitive for the DOS client (Windows XP's still are). At most 14 characters.</li>
+    <li>Name lookup is a broadcast. A plain switch between the PCU and the Pi is fine: it passes broadcasts on
+      without needing to understand them. A router, or a managed switch that puts them on different VLANs or isolates
+      ports, blocks it. Workaround: an <span class="mono">LMHOSTS</span> entry <span class="mono">{{ server_ip }} CNCSRV</span>
+      in the DOS network client (untested).</li>
+    <li>Backup over the network has been proven on a real PCU 50. <strong>Restore over the network hasn't been tried.</strong></li>
+    <li>Images land in the machine's folder, so office users can see them; deleted images stay in the recycle folder until it is emptied.</li>
+  </ul>
+</div>
+
+<div class="card" id="trouble">
+  <h2>6. When something doesn't connect</h2>
+  <table>
+    <tr><th>Symptom</th><th>Where to look</th></tr>
+    <tr><td>A machine can't connect</td><td><a href="{{ url_for('web.dashboard') }}">Status</a> (reachable? connected?), then
+      <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; <span class="mono">samba-cnc</span> or <span class="mono">ftp-cnc</span>
+      for login errors from its IP. Check the control's settings against its setup sheet.</td></tr>
+    <tr><td>Haas Classic: alarm 971 at power-up, or never connects</td><td>The control still has an old office server name or DNS.
+      Remote Server Name <span class="mono">{{ server_ip }}</span>, gateway <span class="mono">{{ server_ip }}</span>, DNS blank.</td></tr>
+    <tr><td>Office PC: login refused</td><td>Enter the user as <span class="mono">{{ server_name }}\&lt;user&gt;</span>.
+      Error 1219: <span class="mono">net use * /delete</span>, then map again.</td></tr>
+    <tr><td>Serial machine: nothing received, or garbled</td><td>Logs &rarr; DNC activity; cable (null modem, jumpers),
+      line settings on both sides; Fanuc alarm 086 = DR signal off (missing CNC-side jumpers).</td></tr>
+    <tr><td>FOCAS: "cannot connect (code -16)"</td><td>CNC IP and cable, FOCAS2 enabled on port 8193.</td></tr>
+    <tr><td>Locked out after a network change</td><td>Wait 2 minutes: unconfirmed changes revert by themselves.</td></tr>
+    <tr><td>Admin password forgotten</td><td>On the Pi: <span class="mono">sudo ./host/reset-admin-password.sh</span></td></tr>
+  </table>
+</div>
+{% endblock %}

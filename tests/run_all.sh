@@ -71,6 +71,7 @@ suite "setup hotspot"            "$ADMIN" "$INIT && timeout 300 python /tests/te
 suite "companion apps"           "$ADMIN" "$INIT && timeout 300 python /tests/test_companions.py"
 suite "machine status polling"   "$ADMIN" "$INIT && timeout 300 python /tests/test_machine_status.py"
 suite "office server name"       "$ADMIN" "$INIT && timeout 300 python /tests/test_server_name.py"
+suite "Help page"                "$ADMIN" "$INIT && timeout 300 python /tests/test_help.py"
 suite "DOS client (admin side)"  "$ADMIN" "$INIT && timeout 300 python /tests/test_dos_client.py"
 mkdir -p "$SCRATCH/dos"
 docker run --rm -e PUNCHTAPE_DRY_RUN=1 -e PYTHONPATH=/app -e CNC_UID=2000 -e CNC_GID=2000 -v "$SCRATCH/dos":/app/generated local/punchtape-admin sh -c \
