@@ -48,6 +48,13 @@ check('href="/machines/siemens1">Siemens 840D</a>' in html and 'pill idle">off' 
 check("Restore over the network hasn&#39;t been tried" in html or "Restore over the network hasn't been tried" in html,
       "Ghost: limitations")
 check("alarm 971" in html and "reset-admin-password.sh" in html, "troubleshooting table")
+nport = html.split('id="nport"')[1].split('id="office"')[0]
+check('href="#nport"' in html and "4. Serial machines over the network" in nport, "NPort section, in the contents")
+check("TCP Server" in nport and "4001" in nport and "4002" in nport and "Flow control <strong>XON/XOFF</strong>" in nport and "<strong>Device server handles it</strong>" in nport
+      and "FIFO <strong>Disable</strong>" in nport, "NPort settings table")
+check("only <span class=\"mono\">192.168.50.1</span>" in nport and "255.255.255.0" in nport, "NPort section uses this Pi's values")
+check("5. Office PCs" in html and "6. Siemens PCU 50" in html and "7. When something" in html
+      and 'href="#ghost">section 6' in html, "later sections renumbered")
 
 site = config.load()
 config.find_machine(site, "siemens1")["dos_client"] = True

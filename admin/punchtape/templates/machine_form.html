@@ -56,7 +56,9 @@
     <div data-show="serial-tcp">
       <label for="serial_tcp_port">Device server TCP port</label>
       <input type="text" id="serial_tcp_port" name="serial_tcp_port" value="{{ serial.tcp_port }}" style="max-width:120px">
-      <div class="hint">Set the device server's port to "TCP Server" (raw) mode, and set its serial settings to match those below.</div>
+      <div class="hint">Set the device server's port to "TCP Server" (raw) mode, and set its serial settings to match those below.
+        Recommended: flow control <em>Device server handles it</em> below, with XON/XOFF (or RTS/CTS) and FIFO disabled in the
+        device server, so it stops at once when the control pauses, however slow the network. <a href="{{ url_for('web.help_page') }}#nport">Help</a></div>
     </div>
 
     <div data-show="serial">
@@ -67,7 +69,7 @@
           <div class="hint">{{ label }}</div>
           <select name="serial_{{ key }}" style="width:auto">
             {% for v in serial_choices[key] %}
-            <option value="{{ v }}" {{ 'selected' if v == serial[key] }}>{{ {'E': 'Even', 'N': 'None', 'O': 'Odd', 'M': 'Mark', 'S': 'Space', 'xonxoff': 'XON/XOFF (software)', 'rtscts': 'RTS/CTS (hardware)', 'dsrdtr': 'DSR/DTR (hardware)', 'none': 'None'}.get(v, v) }}</option>
+            <option value="{{ v }}" {{ 'selected' if v == serial[key] }}>{{ {'E': 'Even', 'N': 'None', 'O': 'Odd', 'M': 'Mark', 'S': 'Space', 'xonxoff': 'XON/XOFF (software)', 'rtscts': 'RTS/CTS (hardware)', 'dsrdtr': 'DSR/DTR (hardware)', 'none': 'None', 'device': 'Device server handles it (XON/XOFF or RTS/CTS set in the device server)'}.get(v, v) }}</option>
             {% endfor %}
           </select>
         </div>

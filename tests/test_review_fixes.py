@@ -75,7 +75,10 @@ cases = [
            serial_line_delay_ms="0", serial_receive_timeout="1", serial_pause_timeout="30"), "NaN send delay"),
     (mform(type="fanuc-rs232", ip="", serial_transport="usb", serial_device="/dev/../app/config/secret_key", serial_flow="xonxoff",
            serial_baud="9600", serial_data_bits="7", serial_parity="E", serial_stop_bits="2", serial_send_delay="1",
-           serial_line_delay_ms="0", serial_receive_timeout="1", serial_pause_timeout="30"), "device path with ..")]
+           serial_line_delay_ms="0", serial_receive_timeout="1", serial_pause_timeout="30"), "device path with .."),
+    (mform(type="fanuc-rs232", ip="", serial_transport="usb", serial_device="/dev/ttyUSB0", serial_flow="device",
+           serial_baud="9600", serial_data_bits="7", serial_parity="E", serial_stop_bits="2", serial_send_delay="1",
+           serial_line_delay_ms="0", serial_receive_timeout="1", serial_pause_timeout="30"), "device server flow control on a USB adapter")]
 for form, why in cases:
     r = post("/machines/new", **form)
     check(not config.find_machine(config.load(), form["name"]) and any(flashes(r)), f"rejected: {why}")

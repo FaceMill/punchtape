@@ -953,7 +953,9 @@ def help_page():
                            server_ip=config.cnc_server_ip(site), netmask=str(config.cnc_network(site).netmask),
                            server_name=config.office_server_name(), share_host=config.office_hostname() or "<pi>",
                            nmbd_on=os.environ.get("ENABLE_NMBD", "no") == "yes",
-                           pcus=[m for m in site["machines"] if m["type"] in config.DOS_CLIENT_TYPES])
+                           pcus=[m for m in site["machines"] if m["type"] in config.DOS_CLIENT_TYPES],
+                           nports=[m for m in config.machines_by_protocol(site, "serial")
+                                   if m["serial"]["transport"] == "tcp"])
 
 
 @bp.post("/users/add")

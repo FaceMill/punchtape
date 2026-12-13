@@ -65,7 +65,8 @@ SERIAL_CHOICES = {
     "data_bits": [5, 6, 7, 8],
     "parity": ["E", "N", "O", "M", "S"],
     "stop_bits": ["1", "1.5", "2"],
-    "flow": ["xonxoff", "rtscts", "dsrdtr", "none"],
+    # device: the serial device server does the flow control with the control (tcp only)
+    "flow": ["xonxoff", "rtscts", "dsrdtr", "none", "device"],
 }
 RECEIVED_SUBDIR = "received"
 
@@ -370,7 +371,8 @@ def validate(site):
         if net.overlaps(cnc_net):
             raise ValueError(f"CNC network {cnc_net} overlaps office subnet {net}; they must be separate")
 
-    names, ips, devices = set(), set(), set()
+    names, devices = set(), set()
+    ips = {}   # IP -> set of device server TCP ports, or None for a machine that owns the IP
     for m in site["machines"]:
         if not isinstance(m.get("label"), str) or len(m["label"]) > LABEL_MAX \
                 or any(ord(ch) < 32 or ord(ch) == 127 for ch in m["label"]):
@@ -398,7 +400,9 @@ def validate(site):
                 raise ValueError(f"{label}: Receive timeout must be more than 0 and at most 600 seconds")
             if s["transport"] == "tcp" and s["flow"] in ("rtscts", "dsrdtr"):
                 raise ValueError(f"{label}: hardware flow control can't be seen through a serial device server; "
-                                 "use XON/XOFF, or set hardware flow control in the device server itself")
+                                 "set it in the device server and choose 'Device server handles it'")
+            if s["transport"] == "usb" and s["flow"] == "device":
+                raise ValueError(f"{label}: 'Device server handles it' is only for a serial device server")
             if not EXCLUDED_EXT_RE.fullmatch(s.get("excluded_ext", "")):
                 raise ValueError(f"{label}: skip file types must be extensions like 'bak, txt'")
             if s["transport"] == "usb":
@@ -427,9 +431,15 @@ def validate(site):
                 raise ValueError(f"{label}: {ip} is not a usable address in the CNC network {cnc_net}")
             if ip == cnc_iface.ip:
                 raise ValueError(f"{label}: {ip} is the Pi's own CNC address")
-            if ip in ips:
+            # A multi-port device server (e.g. Moxa NPort W2250A) is one IP with a TCP port per
+            # serial port, each its own machine. Any other machine owns its IP.
+            tcp_port = m["serial"]["tcp_port"] if proto == "serial" else None
+            used = ips.get(ip, set())
+            if ip in ips and (tcp_port is None or used is None):
                 raise ValueError(f"{label}: IP {ip} is already used by another machine")
-            ips.add(ip)
+            if tcp_port in used:
+                raise ValueError(f"{label}: port {tcp_port} on device server {ip} is already used by another machine")
+            ips[ip] = None if tcp_port is None else used | {tcp_port}
             m["ip"] = str(ip)
 
         if not isinstance(m.get("dos_client", False), bool):   # 1/0 would pass "in (True, False)"

@@ -8,8 +8,13 @@ from __future__ import annotations
 
 import logging
 import os
+import fcntl
 import queue
+import select
+import socket
+import struct
 import sys
+import termios
 import threading
 import time
 from datetime import datetime
@@ -60,7 +65,58 @@ def open_port(m: dict) -> serial.SerialBase:
     )
     if m["port"].startswith("/dev/"):
         kwargs["exclusive"] = True
-    return serial.serial_for_url(m["port"], **kwargs)
+    ser = serial.serial_for_url(m["port"], **kwargs)
+    sock = getattr(ser, "_socket", None)   # socket:// (serial device server); pyserial is pinned
+    if sock is not None:
+        _tune_socket(sock)
+    return ser
+
+
+# A serial device server that loses power or Wi-Fi vanishes without closing the
+# connection. Idle, the worker only reads, so without keepalives it would wait on the
+# dead connection for ever and never reconnect once the device server is back.
+KEEPALIVE_IDLE, KEEPALIVE_INTERVAL, KEEPALIVE_COUNT = 30, 10, 3   # dead within ~1 min
+SEND_TIMEOUT_MS = 60_000   # unacknowledged data for this long during a send = dead
+# Flow control "device": the device server does XON/XOFF or RTS/CTS with the control
+# itself, so a pause shows here only as the connection backing up. The kernel's send
+# buffer would otherwise grow to megabytes; keep it small, and send the next chunk only
+# while less than this is still unacknowledged, so Cancel stays prompt.
+SEND_BUFFER = 4096
+DEVICE_MAX_QUEUED = 256
+
+
+def _tune_socket(sock):
+    # Sends go out 4 bytes at a time, paced to the baud rate. Nagle's algorithm would hold
+    # them back until the last segment is acknowledged and release them in bursts, which
+    # pile up in the device server: more characters after XOFF, then a starved control.
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SEND_BUFFER)
+    for opt, value in (("TCP_KEEPIDLE", KEEPALIVE_IDLE), ("TCP_KEEPINTVL", KEEPALIVE_INTERVAL),
+                       ("TCP_KEEPCNT", KEEPALIVE_COUNT), ("TCP_USER_TIMEOUT", SEND_TIMEOUT_MS)):
+        if hasattr(socket, opt):   # Linux; the tests also run on a Mac
+            sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, opt), value)
+
+
+def _queued(sock) -> int | None:
+    """Bytes written to the socket and not yet acknowledged by the device server
+    (Linux), or None where the kernel can't say."""
+    try:
+        return struct.unpack("i", fcntl.ioctl(sock.fileno(), termios.TIOCOUTQ, b"\0\0\0\0"))[0]
+    except (AttributeError, OSError):
+        return None
+
+
+def _drop_connection(ser):
+    """Close with a reset, so what the kernel still holds for the device server is
+    thrown away instead of reaching the control after an abandoned send."""
+    sock = getattr(ser, "_socket", None)
+    try:
+        if sock is not None:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        ser.close()
+    except Exception:
+        pass
 
 
 def _chown(path: str):
@@ -87,6 +143,7 @@ class MachineWorker(threading.Thread):
         self.total = 0
         self.send_at = 0.0
         self._last_error = None
+        self._reconnect = False   # drop and reopen the connection at once (flow "device")
 
     # --- control from the web UI --------------------------------------------
 
@@ -131,7 +188,11 @@ class MachineWorker(threading.Thread):
                 self._stop_evt.wait(RETRY_SECONDS)
                 continue
             self._last_error = None
-            self._event("info", f"Port {self.m['port']} opened")
+            if self._reconnect:
+                self._reconnect = False
+                self._event("info", f"Port {self.m['port']} reopened")
+            else:
+                self._event("info", f"Port {self.m['port']} opened")
             try:
                 self._listen()
             except Exception as e:
@@ -142,7 +203,8 @@ class MachineWorker(threading.Thread):
                     self.ser.close()
                 except Exception:
                     pass
-            self._stop_evt.wait(RETRY_SECONDS if not self._stop_evt.is_set() else 0)
+            if not self._reconnect:
+                self._stop_evt.wait(RETRY_SECONDS if not self._stop_evt.is_set() else 0)
         self.state, self.detail = "stopped", ""
 
     def _idle(self):
@@ -166,6 +228,8 @@ class MachineWorker(threading.Thread):
                 self._idle()
                 if interrupted_by:
                     self._handle_received(interrupted_by)
+                if self._reconnect:
+                    return   # run() reopens the port; queued jobs are kept
                 continue
 
             chunk = self.ser.read(self.ser.in_waiting or 1)
@@ -281,18 +345,36 @@ class MachineWorker(threading.Thread):
                     if self._cancel.wait(line_delay):
                         raise Cancelled
         except Cancelled:
-            self._event("info", f"Send of {fname} cancelled at {self.sent}/{self.total} bytes")
+            self._event("info", f"Send of {fname} cancelled at {self.sent}/{self.total} bytes" + self._drop_queued())
             return None
         except PauseTimeout:
             self._event("error", f"Send of {fname} aborted at {self.sent}/{self.total} bytes: "
-                                 f"paused longer than {float(self.m['pause_timeout']):g} min")
+                                 f"paused longer than {float(self.m['pause_timeout']):g} min" + self._drop_queued())
             return None
         except Interrupted:
             self._event("info", f"Send of {fname} aborted at {self.sent}/{self.total} bytes: "
-                                "machine sent new data")
+                                "machine sent new data" + self._drop_queued())
             return bytes(self._rx)
         self._event("info", f"Finished sending {fname} in {time.time() - started:.0f} s")
         return None
+
+    def _drop_queued(self) -> str:
+        """After an abandoned send with the device server doing flow control: reset the
+        connection so data still queued on the Pi never reaches the control. Returns a
+        note for the log."""
+        if self.m["flow_control"] != "device" or self._stop_evt.is_set():
+            return ""
+        _drop_connection(self.ser)
+        self._reconnect = True
+        return "; reconnecting to drop data queued for the device server (it may still hold some)"
+
+    def _device_clear(self) -> bool:
+        """Flow "device": room to send, i.e. the device server is taking data."""
+        sock = self.ser._socket
+        queued = _queued(sock)
+        if queued is not None:
+            return queued < DEVICE_MAX_QUEUED
+        return bool(select.select([], [sock], [], 0)[1])
 
     def _drain(self, nbytes: int):
         """Wait roughly until the bytes just written have left the port, so
@@ -356,6 +438,8 @@ class MachineWorker(threading.Thread):
                 clear, why = self.ser.cts, "waiting for CTS"
             elif fc == "dsrdtr":
                 clear, why = self.ser.dsr, "waiting for DSR"
+            elif fc == "device":
+                clear, why = self._device_clear(), "paused: the device server isn't taking data"
             else:
                 clear, why = True, ""
             if clear:

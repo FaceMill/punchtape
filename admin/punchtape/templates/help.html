@@ -11,6 +11,7 @@
     <li><a href="#new-machine">Adding a machine</a></li>
     <li><a href="#values">Values every machine uses</a></li>
     <li><a href="#controls">Connecting each type of control</a></li>
+    <li><a href="#nport">Serial machines over the network: Moxa NPort device server</a></li>
     <li><a href="#office">Office PCs</a></li>
     <li><a href="#ghost">Siemens PCU 50: Ghost backup over the network</a></li>
     <li><a href="#trouble">When something doesn't connect</a></li>
@@ -66,7 +67,7 @@
         {% for x in here %}<a href="{{ url_for('web.machine_detail', name=x.name) }}">{{ x.label }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
     </summary>
     {% include "_connect_steps.html" %}
-    {% if key == 'siemens-840d-pcu50' %}<p>Disk backup with Ghost: see <a href="#ghost">section 5</a>.</p>{% endif %}
+    {% if key == 'siemens-840d-pcu50' %}<p>Disk backup with Ghost: see <a href="#ghost">section 6</a>.</p>{% endif %}
   </details>
   {% endfor %}
   {% endfor %}
@@ -74,8 +75,94 @@
     (<span class="mono">cnc-client-setup.md</span>, <span class="mono">SERIAL-PORTS.md</span>).</p>
 </div>
 
+<div class="card" id="nport">
+  <h2>4. Serial machines over the network: Moxa NPort device server</h2>
+  <p>An NPort W2150A (one serial port) or W2250A (two) puts an RS-232 control on the CNC network, so the Pi needs no
+    USB adapter or long serial cable. The Pi connects to it; the NPort passes the bytes through to the control unchanged.</p>
+  {% if nports %}<p class="muted">Here:
+    {% for x in nports %}<a href="{{ url_for('web.machine_detail', name=x.name) }}">{{ x.label }}</a>
+      (<span class="mono">{{ x.ip }}:{{ x.serial.tcp_port }}</span>){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+
+  <h3>Network: cable or Wi-Fi</h3>
+  <ul>
+    <li><strong>Ethernet to the CNC switch</strong> (best): steady timing, nothing else to set up.</li>
+    <li><strong>Wi-Fi:</strong> needs an access point wired to the CNC switch. The Pi's setup hotspot is on the office side and
+      does not reach the CNC network. Use cable <em>or</em> Wi-Fi, not both, and give the interface you use the CNC address.</li>
+  </ul>
+
+  <h3>First login</h3>
+  <ol>
+    <li>Power it (12&ndash;48 VDC) and connect a laptop to its Ethernet port. Find it with Moxa's <em>Device Search Utility</em>
+      (factory address on the label, normally <span class="mono">192.168.126.254</span>) and open that address in a browser.</li>
+    <li>Log in as <span class="mono">admin</span> and set a password of your own.</li>
+  </ol>
+
+  <h3>NPort settings</h3>
+  <table>
+    <tr><th>Network (LAN, or WLAN)</th><td>a fixed, unused address in <span class="mono">{{ site.cnc.address }}</span>,
+      mask <span class="mono">{{ netmask }}</span>, gateway and DNS blank</td></tr>
+    <tr><th>WLAN (Wi-Fi only)</th><td>Infrastructure mode, your access point's network name, WPA2-Personal</td></tr>
+    <tr><th>Serial &rarr; Port 1</th><td>Interface <strong>RS-232</strong>. Baud, data bits, parity, stop bits: <strong>the same as the
+      control and as PunchTape</strong> (usually {{ serial.baud }}, {{ serial.data_bits }}, {{ {'E': 'Even', 'N': 'None', 'O': 'Odd'}.get(serial.parity, serial.parity) }}, {{ serial.stop_bits }}).
+      Flow control <strong>XON/XOFF</strong> (or <strong>RTS/CTS</strong>, if the control and cable use it). FIFO <strong>Disable</strong>
+      (Moxa's advice for XON/XOFF).</td></tr>
+    <tr><th>Operating mode &rarr; Port 1</th><td><strong>TCP Server</strong>, local TCP port <span class="mono">4001</span>
+      (W2250A port 2: <span class="mono">4002</span>), max connections 1, TCP alive check <strong>1</strong> min, inactivity time 0</td></tr>
+    <tr><th>Accessible IP (optional)</th><td>only <span class="mono">{{ server_ip }}</span>, the Pi</td></tr>
+  </table>
+  <p class="hint">The baud rate must match in PunchTape too, not just on the NPort and the control: PunchTape paces its sending by it.</p>
+
+  <h3>Flow control: let the NPort do it</h3>
+  <p>When the control's buffer is full it says stop (XOFF, or by dropping CTS). A FANUC alarms (087) if more than about
+    10 characters still arrive after that. With flow control set in the NPort, the NPort stops within a character, right next
+    to the control, however slow the network. The pause then reaches the Pi by itself: the NPort stops taking data, and
+    PunchTape shows <em>paused: the device server isn't taking data</em>.</p>
+  <p>If PunchTape did XON/XOFF itself instead, the stop would have to cross the network first: about one more character per
+    millisecond of round trip at 9600 baud. Fine on a cable, too slow on a busy Wi-Fi.</p>
+  <ul>
+    <li><strong>XON/XOFF</strong> (FANUC, Haas): XON/XOFF on the control and the NPort, the usual XON/XOFF null modem cable.</li>
+    <li><strong>RTS/CTS</strong>, if the control supports it (Haas: setting 14): uses wires instead of characters, so nothing
+      can be lost or late. Needs RTS/CTS wired through, not jumpered: cable B in <span class="mono">docs/SERIAL-PORTS.md</span>.</li>
+  </ul>
+  <p class="hint">On Cancel, or when the machine abandons a send, PunchTape reconnects to throw away what it still had queued.
+    The NPort may still pass on what it already holds, so reset the control before calling the next program.</p>
+
+  <h3>Cable</h3>
+  <p>The NPort's DB9 is wired like a PC's (TX pin 3, RX pin 2, ground pin 5), so use the same null modem cable and jumpers as
+    for a USB adapter: see the RS-232 control types in <a href="#controls">section 3</a>.</p>
+
+  <h3>In PunchTape</h3>
+  <ol>
+    <li><a href="{{ url_for('web.machine_new') }}">Add machine</a>: type <em>FANUC RS-232</em> or <em>Other RS-232 control</em>,
+      serial connection <em>Serial device server on the CNC network</em>.</li>
+    <li>Device server IP: the NPort's address. TCP port: <span class="mono">4001</span>. Line settings as on the NPort,
+      flow control <strong>Device server handles it</strong>.</li>
+    <li>W2250A: add port 2 as a second machine with the <strong>same IP</strong> and port <span class="mono">4002</span>.</li>
+    <li>The machine shows <em>listening</em>, and <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; DNC activity says
+      <span class="mono">Port socket://&lt;IP&gt;:4001 opened</span>. Then punch a program from the control, and call one with
+      <span class="mono">(SEND name)</span>.</li>
+  </ol>
+
+  <h3>If it doesn't work</h3>
+  <table>
+    <tr><th>What you see</th><th>Cause</th></tr>
+    <tr><td><span class="mono">Cannot open socket://&hellip;</span> &mdash; connection refused; or <em>Port opened</em> then
+      <em>socket disconnected</em> over and over</td><td>Port 1 not in TCP Server mode, wrong TCP port,
+      or the NPort is still holding an old connection (max connections 1): wait for the alive check, or restart the NPort</td></tr>
+    <tr><td><span class="mono">Cannot open socket://&hellip;</span> &mdash; timed out</td><td>NPort not on the CNC network: address, mask,
+      cable or Wi-Fi; or Accessible IP doesn't include the Pi</td></tr>
+    <tr><td>Listening, but nothing arrives, or garbled</td><td>Line settings differ between control, NPort and PunchTape; interface not
+      RS-232; cable</td></tr>
+    <tr><td>FANUC alarm 087 during a send</td><td>Too many characters after XOFF: flow control not set in the NPort, FIFO not
+      disabled, or PunchTape set to XON/XOFF over Wi-Fi. Choose <em>Device server handles it</em> and set XON/XOFF in the NPort</td></tr>
+    <tr><td>Status stuck on <em>paused: the device server isn't taking data</em></td><td>The control is holding the NPort
+      (feed hold, or waiting in DNC mode), or flow control differs between control and NPort: XON/XOFF on one, RTS/CTS on the other</td></tr>
+  </table>
+  <p class="hint">If the NPort loses power or Wi-Fi, the Pi notices within about a minute and reconnects by itself when it's back.</p>
+</div>
+
 <div class="card" id="office">
-  <h2>4. Office PCs</h2>
+  <h2>5. Office PCs</h2>
   <table>
     <tr><th>Folder</th><td class="mono">\\{{ share_host }}\CNC</td></tr>
     <tr><th>User name</th><td><span class="mono">{{ server_name }}\&lt;user&gt;</span>, with the
@@ -88,7 +175,7 @@
 </div>
 
 <div class="card" id="ghost">
-  <h2>5. Siemens PCU 50: Ghost backup over the network</h2>
+  <h2>6. Siemens PCU 50: Ghost backup over the network</h2>
   <p>The PCU 50's disk backup runs from the <strong>DOS service menu</strong>, not from Windows XP. Its DOS network client
     needs three things XP doesn't:</p>
   <table>
@@ -148,7 +235,7 @@
 </div>
 
 <div class="card" id="trouble">
-  <h2>6. When something doesn't connect</h2>
+  <h2>7. When something doesn't connect</h2>
   <table>
     <tr><th>Symptom</th><th>Where to look</th></tr>
     <tr><td>A machine can't connect</td><td><a href="{{ url_for('web.dashboard') }}">Status</a> (reachable? connected?), then

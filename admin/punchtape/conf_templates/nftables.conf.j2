@@ -45,7 +45,7 @@ table inet filter {
 {% endif %}
 {% if serial_tcp_machines %}
 
-		# Serial device servers ({{ serial_tcp_machines | map(attribute='ip') | join(', ') }}) need no inbound rule: the Pi connects out to them.
+		# Serial device servers ({{ serial_tcp_machines | map(attribute='ip') | unique | join(', ') }}) need no inbound rule: the Pi connects out to them.
 {% endif %}
 	}
 

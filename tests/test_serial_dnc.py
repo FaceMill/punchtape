@@ -10,14 +10,17 @@ XON, XOFF = b"\x11", b"\x13"
 
 class FakeFanuc:
     """Accepts the worker's connection (again after each reconnect) and records what it sends."""
-    def __init__(self):
+    def __init__(self, port=4001, rcvbuf=None):
         self.rx = bytearray()
         self.conn = None
         self.connections = 0
+        self.hold = False   # stop reading, like a device server holding data for a paused control
         self.lock = threading.Lock()
         self.srv = socket.socket()
         self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.srv.bind(("192.168.50.40", 4001)); self.srv.listen(4)
+        if rcvbuf:
+            self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)   # accepted sockets inherit it
+        self.srv.bind(("192.168.50.40", port)); self.srv.listen(4)
         threading.Thread(target=self._accept, daemon=True).start()
 
     def _accept(self):
@@ -28,6 +31,8 @@ class FakeFanuc:
 
     def _read(self, conn):
         while True:
+            while self.hold and conn is self.conn:
+                time.sleep(0.02)
             try:
                 d = conn.recv(4096)
             except OSError:
@@ -105,6 +110,27 @@ m = config.find_machine(config.load(), "fanuc3")
 check(m["serial"]["excluded_ext"] == "bak, txt" and m["serial"]["send_delay"] == 1.0, "serial-dnc settings stored and normalised")
 st = wait_state("fanuc3", {"idle"})
 check(fanuc.connections == 1, "worker opened the port and is listening")
+
+# Device server socket: no Nagle (paced 4-byte writes go out at once), keepalive so a device
+# server that loses power or Wi-Fi is noticed and reconnected.
+sock = manager.get("fanuc3").ser._socket
+check(sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY) != 0, "device server socket: TCP_NODELAY")
+check(sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE) != 0, "device server socket: keepalive on")
+if hasattr(socket, "TCP_KEEPIDLE"):
+    check(sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE) == 30
+          and sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) == 60000, "device server socket: keepalive timing")
+
+# Two-port device server (NPort W2250A): one IP, a machine per TCP port
+r = post("/machines/new", **{**form, "name": "fanuc4", "label": "Port 2", "serial_tcp_port": "4002", "serial_enabled": ""})
+check(any(cat == "ok" for cat, _ in flashes(r)), f"second port of the same device server accepted: {flashes(r)}")
+r = post("/machines/new", **{**form, "name": "fanuc5", "label": "Clash", "serial_enabled": ""})
+check(any(cat == "error" and "port 4001 on device server" in msg for cat, msg in flashes(r)), f"same IP and port refused: {flashes(r)}")
+r = post("/machines/new", name="haas9", label="Haas", type="haas-classic", ip="192.168.50.40", password="")
+check(any(cat == "error" and "already used" in msg for cat, msg in flashes(r)), f"SMB machine on a device server's IP refused: {flashes(r)}")
+help_html = c.get(BASE + "/help").get_data(as_text=True).split('id="nport"')[1].split('id="office"')[0]
+check("192.168.50.40:4001" in help_html and "192.168.50.40:4002" in help_html, "Help lists both device server ports")
+post("/machines/fanuc4/delete")
+check(config.find_machine(config.load(), "fanuc4") is None, "second port removed")
 
 folder = "/srv/cnc/fanuc3"
 small = b"%\nO0042(SMALL)\nG00X0Y0\nM30\n%\n"                     # LF only: must be sent unmodified
@@ -208,6 +234,52 @@ post("/machines/fanuc3/edit", **{k: v for k, v in form.items() if k != "serial_e
 check(manager.status("fanuc3")["state"] == "disabled", "disabling stops the listener")
 r = post("/machines/fanuc3/dnc/send", filename="O0042.NC", delay="0")
 check(any("not running" in msg for _, msg in flashes(r)), "send refused while disabled")
+
+# 10. Flow control "device": the device server does XON/XOFF with the control. A pause
+# shows here only as the device server no longer taking data.
+dev = FakeFanuc(port=4003, rcvbuf=2048)
+dform = {**form, "name": "dev1", "label": "NPort flow", "serial_tcp_port": "4003", "serial_flow": "device",
+         "serial_baud": "115200", "serial_send_delay": "0"}
+r = post("/machines/new", **dform)
+check(any(cat == "ok" for cat, _ in flashes(r)), f"device-flow machine added: {flashes(r)}")
+wait_state("dev1", {"idle"})
+dfile = b"%\r\nO0200(LONG)\r\n" + b"".join(b"N%d G01 X%d.0 F100\r\n" % (i, i) for i in range(1, 3000)) + b"M30\r\n%\r\n"
+open("/srv/cnc/dev1/LONG.NC", "wb").write(dfile)
+
+
+def wait_detail(name, text, timeout=20):
+    end = time.time() + timeout
+    while time.time() < end:
+        st = manager.status(name)
+        if text in st["detail"]:
+            return st
+        time.sleep(0.05)
+    raise AssertionError(f"{name}: detail never showed {text!r}; now {manager.status(name)}")
+
+
+dev.hold = True
+post("/machines/dev1/dnc/send", filename="LONG.NC", delay="0")
+wait_detail("dev1", "isn't taking data")
+time.sleep(0.3)   # the chunk written just before the pause is counted after it
+st = manager.status("dev1")
+time.sleep(1)
+st2 = manager.status("dev1")
+check(st2["sent"] == st["sent"] and st["sent"] < len(dfile), f"paused while the device server held data ({st['sent']}/{len(dfile)})")
+dev.hold = False
+dev.wait_rx(len(dfile), timeout=60); wait_state("dev1", {"idle"})
+check(bytes(dev.rx) == dfile, "resumed by itself and delivered byte for byte")
+
+dev.clear(); dev.hold = True
+post("/machines/dev1/dnc/send", filename="LONG.NC", delay="0")
+wait_detail("dev1", "isn't taking data")
+post("/machines/dev1/dnc/cancel")
+wait_state("dev1", {"idle"}); time.sleep(0.5)
+ev = [e["message"] for e in events.recent_events(5, "dev1")]
+check(any("cancelled at" in e and "reconnecting to drop data" in e for e in ev) and any("reopened" in e for e in ev)
+      and dev.connections == 2, f"cancel while held: queued data dropped, reconnected at once: {ev[:3]}")
+dev.hold = False
+post("/machines/dev1/delete")
+
 post("/machines/fanuc3/delete")
 check(manager.get("fanuc3") is None and config.find_machine(config.load(), "fanuc3") is None, "delete removes machine and worker")
 print("ALL PASSED")

@@ -287,7 +287,7 @@ loadCnc();
       {% else %}Device server <span class="mono">{{ m.ip }}:{{ s.tcp_port }}</span>{% endif %}</td></tr>
     <tr><th>Baud rate</th><td class="mono">{{ s.baud }}</td></tr>
     <tr><th>Data bits / parity / stop bits</th><td class="mono">{{ s.data_bits }} / {{ {'E': 'Even', 'N': 'None', 'O': 'Odd', 'M': 'Mark', 'S': 'Space'}[s.parity] }} / {{ s.stop_bits }}</td></tr>
-    <tr><th>Flow control</th><td class="mono">{{ {'xonxoff': 'XON/XOFF (software)', 'rtscts': 'RTS/CTS (hardware)', 'dsrdtr': 'DSR/DTR (hardware)', 'none': 'None'}[s.flow] }}</td></tr>
+    <tr><th>Flow control</th><td class="mono">{{ {'xonxoff': 'XON/XOFF (software)', 'rtscts': 'RTS/CTS (hardware)', 'dsrdtr': 'DSR/DTR (hardware)', 'none': 'None', 'device': 'Device server handles it (XON/XOFF or RTS/CTS set in the device server)'}[s.flow] }}</td></tr>
     <tr><th>Flow / timing</th><td>Send delay {{ s.send_delay | round(1) }} s, pause timeout {{ s.pause_timeout | round(0) | int }} min. Files are sent byte for byte, unmodified.</td></tr>
     {% endif %}
   </table>
