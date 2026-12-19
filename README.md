@@ -432,7 +432,10 @@ ready-made compose file for Chatter.
   On an x86-64 PC the native x86-64 library is used instead; see [Other hosts](docs/INSTALL.md#other-hosts-not-a-pi).
 - FOCAS: controls without program folders (16i/18i/21i, 0i-D) use O1–O9999. Program folders, named and
   8-digit programs need a control that has them (30i/31i/32i, 0i-F); only the CNC's own memory
-  (`//CNC_MEM/`) is used, not a data server or memory card. None of this has run on a real control yet.
+  (`//CNC_MEM/`) is used, not a data server or memory card. Reading status and folders has run on a
+  real 30i-M; program transfer by FOCAS hasn't met a real control yet.
+- A FANUC on FTP can also show its live status over FOCAS (read-only, opt-in per machine); it
+  then uses one of the control's FOCAS connections during each status poll.
 - Pushing files to a Data Server acting as an FTP *server* is not supported (the Data Server connects to the Pi instead).
 - Serial drip-feed at 115200 baud runs at ~60% of line speed (4-byte writes for FANUC safety); negligible at 4800/9600.
 - Single admin account.

@@ -125,7 +125,8 @@ class Poller:
                                  "Reachable again" if up else "Not responding")
 
         if settings.get("enabled", True):
-            focas = [m for m in machines if config.protocol(m) == "focas"]
+            # FOCAS machines, and FTP FANUCs that also report their state over FOCAS.
+            focas = [m for m in machines if config.polls_focas(m)]
             if focas:
                 # Concurrently: a control that is off takes the full FOCAS timeout to fail,
                 # and one of those must not hold up the others.
@@ -136,8 +137,6 @@ class Poller:
     def _poll_focas(self, m, settings, now):
         name = m["name"]
         entry = self.get(name)
-        if not m.get("focas", {}).get("poll", True):
-            return
         # Deliberately not gated on the ping: plenty of controls have ICMP switched off or
         # firewalled while FOCAS on 8193 answers perfectly well. A control that is actually
         # off is handled by the backoff below instead.

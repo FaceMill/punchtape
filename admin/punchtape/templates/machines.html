@@ -9,7 +9,7 @@
     <tr>
       <td><a href="{{ url_for('web.machine_detail', name=m.name) }}">{{ m.label }}</a></td>
       <td>{{ machine_types[m.type].label }}</td>
-      <td>{{ {'smb': 'Network share', 'ftp': 'FTP', 'serial': 'RS-232 DNC', 'focas': 'FOCAS'}[protocol_of(m)] }}</td>
+      <td>{{ {'smb': 'Network share', 'ftp': 'FTP', 'serial': 'RS-232 DNC', 'focas': 'FOCAS'}[protocol_of(m)] }}{% if focas_status_only(m) %} + FOCAS status{% endif %}</td>
       <td class="mono">{{ m.name }}</td>
       <td class="mono">{{ m.ip or 'USB serial' }}</td>
       <td style="text-align:right">

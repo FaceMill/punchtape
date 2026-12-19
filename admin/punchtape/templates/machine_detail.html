@@ -233,6 +233,33 @@ function form(action, field, label, cls, confirmText) {
 loadCnc();
 </script>
 {% else %}
+{% if cnc is not none %}
+{% set f = cnc.get('focas') %}
+<div class="card noprint">
+  <h2>CNC status <span class="muted" style="font-weight:400">({{ m.ip }}:{{ m.focas.port }}, FOCAS, read-only)</span></h2>
+  {% if not m.focas.poll or not status_poll.enabled %}
+  <p class="muted">The status poll is off (Settings), so this control's state isn't read.</p>
+  {% elif f %}
+  <p>
+    <span class="pill {{ 'bad' if f.alarm or f.emergency else ('ok' if f.run == 'START' else 'idle') }}">{{ f.run|lower }}</span>
+    <span class="pill idle">{{ f.mode }}</span>
+    {% if f.running and f.running.name %}<span class="mono">{{ f.running.name }}</span>{% endif %}
+    {% if f.emergency %}<span class="pill bad">{{ f.emergency|lower }}</span>{% endif %}
+  </p>
+  {% if f.cnc %}<div class="muted">FANUC {{ f.cnc.model }} · series {{ f.cnc.series }} {{ f.cnc.version }} · {{ f.cnc.axes }} axes</div>{% endif %}
+  {% if f.alarms %}<ul class="mono" style="color:var(--bad);margin:6px 0 0 18px;padding:0">
+    {% for a in f.alarms %}<li>{{ a.number }} {{ a.message }}</li>{% endfor %}</ul>
+  {% elif f.alarm %}<div class="muted">alarm</div>{% endif %}
+  {% if f.message %}<div style="margin-top:6px">{{ f.message }}</div>{% endif %}
+  {% elif cnc.get('focas_error') %}
+  <p><span class="pill bad">no status</span> <span class="muted">{{ cnc.focas_error }}</span></p>
+  {% else %}
+  <p class="muted">Not read yet: the status poll reads it within {{ status_poll.focas_interval }} seconds.</p>
+  {% endif %}
+  {% if cnc.get('focas_checked') %}<p class="hint">Read {{ cnc.focas_checked.replace('T', ' ') }}, every
+    {{ status_poll.focas_interval }} s. Programs move over FTP; FOCAS is only used to read the status.</p>{% endif %}
+</div>
+{% endif %}
 <div class="card">
   <h2>Files in this machine's folder</h2>
   {{ upload_form(m) }}
@@ -282,6 +309,9 @@ loadCnc();
     <tr><th>Password</th><td class="mono">{{ m.password }}</td></tr>
     <tr><th>Login / working folder</th><td class="mono">/ (blank)</td></tr>
     <tr><th>Mode</th><td>Passive or active both work</td></tr>
+    {% if focas_status_only(m) %}
+    <tr><th>FOCAS2 / Ethernet port</th><td><span class="mono">{{ m.focas.port }}</span> (status only; no login)</td></tr>
+    {% endif %}
     {% else %}
     <tr><th>Connection</th><td>{% if s.transport == 'usb' %}USB adapter <span class="mono">{{ s.device }}</span>
       {% else %}Device server <span class="mono">{{ m.ip }}:{{ s.tcp_port }}</span>{% endif %}</td></tr>

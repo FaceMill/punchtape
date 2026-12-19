@@ -66,7 +66,8 @@ def inject_globals():
             "theme_vars": appearance.css_vars(look), "look": look,
             "logo_svg": logo.INLINE,
             "pending_error": office_change.last_error, "machine_types": MACHINE_TYPES,
-            "protocols": PROTOCOLS, "protocol_of": config.protocol}
+            "protocols": PROTOCOLS, "protocol_of": config.protocol, "polls_focas": config.polls_focas,
+            "focas_status_only": config.focas_status_only}
 
 
 def client_ip():
@@ -252,6 +253,10 @@ def machine_from_form(existing=None):
         m["focas"] = {"port": _form_number("focas_port", 8193), "timeout": _form_number("focas_timeout", 10),
                       "replace": bool(request.form.get("focas_replace")),
                       "poll": bool(request.form.get("focas_poll"))}
+    elif m["type"] in config.FOCAS_STATUS_TYPES and request.form.get("focas_status"):
+        # FTP machine that also reports its state over FOCAS: status only, no transfers.
+        m["focas"] = {"port": _form_number("focas_port", 8193), "timeout": _form_number("focas_timeout", 10),
+                      "replace": False, "poll": True}
     else:
         m.pop("focas", None)
     return m
@@ -269,7 +274,8 @@ def available_ports():
 def form_context(site, m, new):
     return {"site": site, "m": m, "new": new, "ports": available_ports(),
             "serial": {**SERIAL_DEFAULTS, **m.get("serial", {})}, "serial_choices": SERIAL_CHOICES,
-            "focas": config.normalize_focas(m.get("focas"))}
+            "focas": config.normalize_focas(m.get("focas")),
+            "focas_status_types": list(config.FOCAS_STATUS_TYPES)}
 
 
 @bp.get("/machines")
@@ -301,8 +307,9 @@ def machine_new():
 def machine_detail(name):
     site = config.load()
     m = config.find_machine(site, name) or abort(404)
-    return render_template("machine_detail.html", site=site, m=m, proto=config.protocol(m),
-                           server_ip=config.cnc_server_ip(site),
+    cnc = machine_status.poller.get(name) if config.focas_status_only(m) else None
+    return render_template("machine_detail.html", site=site, m=m, proto=config.protocol(m), cnc=cnc,
+                           status_poll=site["status_poll"], server_ip=config.cnc_server_ip(site),
                            netmask=str(config.cnc_network(site).netmask),
                            files=system.machine_files(name), **serial_context(m))
 
@@ -332,7 +339,11 @@ def machine_edit(name):
         if request.method == "POST" and dnc.is_busy(name):
             flash("A serial transfer is running for this machine; wait for it or cancel it first.", "error")
         elif request.method == "POST":
-            m.update(machine_from_form(existing=m))
+            # Replace, not merge: settings the form drops (FOCAS status unticked, a serial
+            # machine turned into a network one) must go, not linger in the config.
+            updated = machine_from_form(existing=m)
+            m.clear()
+            m.update(updated)
             if apply(site, f"Machine '{m['label']}' updated"):
                 return redirect(url_for("web.machine_detail", name=name))
     return render_template("machine_form.html", **form_context(site, m, False))

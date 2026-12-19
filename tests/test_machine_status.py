@@ -286,5 +286,51 @@ api = c.get("/api/machine-status")
 check(api.status_code == 200 and api.get_json()["fanuc1"]["focas"]["running"]["name"] == "O1234",
       "the JSON endpoint returns the same state")
 
+# --- an FTP FANUC that also reports its state over FOCAS -------------------------
+mixed = config.load()
+mixed["machines"] = [
+    {"name": "matsu", "label": "FANUC FTP + status", "type": "fanuc-embedded", "ip": "192.168.50.20",
+     "password": "x" * 12, "focas": {"port": 8193, "timeout": 10, "replace": False, "poll": True}},
+    {"name": "ftpplain", "label": "FANUC FTP only", "type": "fanuc-dataserver", "ip": "192.168.50.22",
+     "password": "x" * 12},
+    {"name": "haas9", "label": "Haas with a stray focas key", "type": "haas-classic", "ip": "192.168.50.23",
+     "password": "x" * 12, "focas": dict(config.FOCAS_DEFAULTS)},
+]
+config.validate(mixed)
+check(config.protocol(mixed["machines"][0]) == "ftp" and config.focas_status_only(mixed["machines"][0]),
+      "an FTP FANUC with FOCAS status stays an FTP machine")
+check([config.polls_focas(m) for m in mixed["machines"]] == [True, False, False],
+      "only the FTP FANUC with status turned on is polled (not plain FTP, not other types)")
+calls.clear()
+reachable_ips = {"192.168.50.20"}
+state = machine_status.Poller().poll_once(mixed)
+check(calls == ["matsu"] and state["matsu"]["focas"] == STATUS, f"its status is read and cached ({calls})")
+mixed["machines"][0]["focas"]["port"] = 0
+check(rejects(mixed, "FOCAS port"), "its FOCAS port is validated like a FOCAS machine's")
+mixed["machines"][0]["focas"] = {**config.FOCAS_DEFAULTS, "poll": False}
+check(not config.polls_focas(mixed["machines"][0]), "its polling can be switched off")
+
+# the machine page shows the cached status; the dashboard says FTP + FOCAS status
+withftp = config.load()
+withftp["machines"] = site["machines"] + [
+    {"name": "matsu", "label": "FANUC FTP + status", "type": "fanuc-embedded", "ip": "192.168.50.20",
+     "password": "x" * 12, "focas": {"port": 8193, "timeout": 10, "replace": False, "poll": True}}]
+config.save(withftp)
+machine_status.poller._state["matsu"] = {
+    "reachable": True, "checked_at": time.time(), "interval": 30, "focas_checked": "2026-12-19T10:00:00",
+    "focas": {**STATUS, "running": {"name": "3800.NC", "number": 0},
+              "cnc": {"model": "30i-M", "series": "G002", "version": "21.0", "axes": "4"},
+              "alarms": [{"number": 1001, "type": 2, "axis": 0, "message": "AIR PRESSURE LOW"}], "message": None}}
+body = c.get("/").text
+check("+ FOCAS status" in body and "3800.NC" in body, "dashboard: FTP machine shows FOCAS status and its program")
+page = c.get("/machines/matsu").text
+check("CNC status" in page and "30i-M" in page and "AIR PRESSURE LOW" in page and "read-only" in page,
+      "machine page: status card with model and alarm text")
+check("focas/send" not in page and "Programs in CNC memory" not in page,
+      "machine page: no FOCAS transfers for an FTP machine")
+machine_status.poller._state["matsu"] = {"reachable": True, "checked_at": time.time(), "interval": 30,
+                                          "focas": None, "focas_error": "connect: cannot connect (code -16)"}
+check("no status" in c.get("/machines/matsu").text, "machine page: a FOCAS error is shown")
+
 print("ALL PASSED" if not fails else f"{len(fails)} FAILED", flush=True)
 os._exit(1 if fails else 0)

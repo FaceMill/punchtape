@@ -34,7 +34,8 @@
     <tr>
       <td><a href="{{ url_for('web.machine_detail', name=m.name) }}">{{ m.label }}</a>
         <div class="muted">{{ machine_types[m.type].label }}</div></td>
-      <td>{{ {'smb': 'Network share', 'ftp': 'FTP', 'serial': 'RS-232 DNC', 'focas': 'FOCAS'}[proto] }}</td>
+      <td>{{ {'smb': 'Network share', 'ftp': 'FTP', 'serial': 'RS-232 DNC', 'focas': 'FOCAS'}[proto] }}{% if focas_status_only(m) %}
+        <div class="muted">+ FOCAS status</div>{% endif %}</td>
       <td class="mono">{% if m.ip %}{{ m.ip }}{% else %}USB serial{% endif %}</td>
       <td>
         {% set ms = status.get(m.name, {}) %}
@@ -51,7 +52,7 @@
           <span class="pill {{ 'bad' if st.state == 'error' else ('idle' if st.state in ('idle', 'disabled', 'stopped') else 'ok') }}"
                 title="{{ st.detail }}">{{ 'listening' if st.state == 'idle' else st.state }}</span>
           {% if st.state in ('sending', 'waiting') and st.file %}<div class="muted mono">{{ st.file }}</div>{% endif %}
-        {% elif proto == 'focas' %}
+        {% elif proto == 'focas' or polls_focas(m) %}
           {% set f = ms.get('focas') %}
           {% if f %}
             <span class="pill {{ 'bad' if f.alarm or f.emergency else ('ok' if f.run == 'START' else 'idle') }}">{{ f.run|lower }}</span>
@@ -59,6 +60,7 @@
             {% if f.running and f.running.name %}<div class="muted mono">{{ f.running.name }}</div>{% endif %}
             {% if f.emergency %}<div class="muted">{{ f.emergency|lower }}</div>
             {% elif f.alarm %}<div class="muted">alarm</div>{% endif %}
+            {% if proto == 'ftp' and m.name in connected %}<div><span class="pill ok">FTP connected</span></div>{% endif %}
           {% elif ms.get('focas_error') %}
             <span class="pill bad" title="{{ ms.focas_error }}">no status</span>
           {% elif m.name in connected %}<span class="pill ok">connected</span>
@@ -73,8 +75,8 @@
   </table>
   <p class="hint">"No reply" can also mean the machine (or serial device server) is switched off.
     "Connected" means the machine is logged in to its share or FTP folder right now.
-    FOCAS controls also show their run state, mode and active program, refreshed by the
-    status poll (Settings).</p>
+    FOCAS controls, and FTP FANUCs with FOCAS status turned on, also show their run state, mode
+    and active program, refreshed by the status poll (Settings).</p>
 </div>
 
 {% if events %}

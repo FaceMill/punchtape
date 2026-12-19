@@ -287,6 +287,25 @@ def dos_client(machine):
     return machine["type"] in DOS_CLIENT_TYPES and machine.get("dos_client") is True
 
 
+# FANUC controls that move programs over FTP but can also report their state over FOCAS
+# (read-only: mode, run state, alarms, active program on the dashboard). Opt-in per machine.
+FOCAS_STATUS_TYPES = ("fanuc-dataserver", "fanuc-embedded")
+
+
+def focas_status_only(machine):
+    """True for an FTP machine whose state is also read over FOCAS (no FOCAS transfers)."""
+    return machine.get("type") in FOCAS_STATUS_TYPES and "focas" in machine
+
+
+def polls_focas(machine):
+    """Whether the status poll reads this machine's state over FOCAS."""
+    if machine.get("type") not in MACHINE_TYPES:
+        return False
+    if protocol(machine) != "focas" and not focas_status_only(machine):
+        return False
+    return bool((machine.get("focas") or {}).get("poll", True))
+
+
 def machines_by_protocol(site, proto):
     return [m for m in site["machines"] if protocol(m) == proto]
 
@@ -416,7 +435,7 @@ def validate(site):
             elif not isinstance(s.get("tcp_port"), int) or not 1 <= s["tcp_port"] <= 65535:
                 raise ValueError(f"{label}: serial device server TCP port must be 1-65535")
 
-        if proto == "focas":
+        if proto == "focas" or focas_status_only(m):
             f = m.get("focas") or {}
             if not isinstance(f.get("port"), int) or not 1 <= f["port"] <= 65535:
                 raise ValueError(f"{label}: FOCAS port must be 1-65535 (normally 8193)")

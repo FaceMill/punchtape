@@ -125,6 +125,35 @@ m = config.find_machine(config.load(), "fanuc5")
 check(m["focas"] == {"port": 8193, "timeout": 5, "replace": False, "poll": True} and "serial" not in m,
       "FOCAS settings stored")
 # The status poll is an ordinary checkbox: clearing it leaves transfers working.
+# An FTP FANUC that also reports its state over FOCAS: the form option round-trips.
+r = post("/machines/new", name="ftpst", label="FANUC FTP + status", type="fanuc-embedded", ip="192.168.50.35",
+         password="", focas_status="on", focas_port="8193", focas_timeout="7", focas_replace="on")
+m = config.find_machine(config.load(), "ftpst")
+check(m and m["focas"] == {"port": 8193, "timeout": 7, "replace": False, "poll": True} and len(m["password"]) >= 8,
+      f"FTP FANUC with FOCAS status: saved status-only (never replace), FTP password kept ({m and m.get('focas')})")
+form = c.get(BASE + "/machines/ftpst/edit").text
+check('id="focas_status" name="focas_status" checked' in form, "the edit form shows the option ticked")
+r = post("/machines/ftpst/edit", name="ftpst", label="FANUC FTP + status", type="fanuc-embedded", ip="192.168.50.35",
+         password=m["password"], focas_port="8193", focas_timeout="7")
+check("focas" not in config.find_machine(config.load(), "ftpst"), "unticking it removes the FOCAS settings")
+post("/machines/new", name="tmpfoc", label="x", type="fanuc-focas", ip="192.168.50.38",
+     password="", focas_port="8193", focas_timeout="5", focas_poll="on")
+post("/machines/tmpfoc/edit", name="tmpfoc", label="x", type="fanuc-embedded", ip="192.168.50.38",
+     password="", focas_port="8193", focas_timeout="5")
+m2 = config.find_machine(config.load(), "tmpfoc")
+check(m2["type"] == "fanuc-embedded" and "focas" not in m2 and not config.polls_focas(m2),
+      "a FOCAS machine changed to FTP doesn't silently keep polling")
+post("/machines/tmpfoc/delete")
+r = post("/machines/new", name="haasst", label="Haas", type="haas-classic", ip="192.168.50.36",
+         password="", focas_status="on", focas_port="8193", focas_timeout="7")
+check("focas" not in (config.find_machine(config.load(), "haasst") or {"focas": 1}),
+      "the option is ignored for a control that isn't a FANUC")
+r = post("/machines/new", name="badst", label="x", type="fanuc-dataserver", ip="192.168.50.37",
+         password="", focas_status="on", focas_port="0", focas_timeout="7")
+check(config.find_machine(config.load(), "badst") is None, "a bad FOCAS port is refused for an FTP FANUC too")
+for n in ("ftpst", "haasst"):
+    post(f"/machines/{n}/delete")
+
 r = post("/machines/fanuc5/edit", name="fanuc5", label="FANUC 0i-MF FOCAS", type="fanuc-focas",
          ip="192.168.50.31", password="", focas_port="8193", focas_timeout="5")
 check(config.find_machine(config.load(), "fanuc5")["focas"]["poll"] is False,

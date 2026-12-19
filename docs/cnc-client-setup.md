@@ -123,6 +123,11 @@ The machine is the FTP **client**; the Pi is the FTP host.
 Screen names differ between 0i-D/F and 30i/31i/32i. Check the FANUC Ethernet
 or Data Server manual. Active and passive FTP both work.
 
+**Live status as well (FOCAS, read-only):** a FANUC with Ethernet can move programs over FTP and
+still show its state on the dashboard. Tick *Also show this control's live status over FOCAS* in
+the machine's settings: the Pi reads mode, run state, alarms and the active program over FOCAS
+(TCP 8193, the FOCAS2 screen on the control), and nothing is written to the CNC.
+
 ### FOCAS: FANUC with Ethernet (Pi pushes and pulls programs)
 Instead of the operator fetching files, the Pi writes and reads programs directly in CNC memory.
 On the control: SYSTEM → ETHPRM → embedded port → COMMON (IP, mask, no router) and the **FOCAS2** screen

@@ -97,7 +97,14 @@
       <div class="hint">Files with these extensions are hidden, can't be requested and are never sent.</div>
     </div>
 
-    <div data-show="focas">
+    <div data-show="ftp-fanuc">
+      <label><input type="checkbox" id="focas_status" name="focas_status" {{ 'checked' if focas_status_only(m) }}>
+        Also show this control's live status over FOCAS</label>
+      <div class="hint">Read-only: mode, run state, alarms and the active program on the dashboard. Programs
+        still move over FTP. Needs FOCAS2/Ethernet on the control (port 8193 by default).</div>
+    </div>
+
+    <div data-show="focas focas-status">
       <label>FOCAS connection</label>
       <div class="actions" style="margin-top:0">
         <div><div class="hint">TCP port</div>
@@ -105,6 +112,7 @@
         <div><div class="hint">Timeout (s)</div>
           <input type="text" name="focas_timeout" value="{{ focas.timeout }}" style="max-width:70px"></div>
       </div>
+      <div data-show="focas">
       <label><input type="checkbox" name="focas_replace" {{ 'checked' if focas.replace }}>
         Sending replaces a program with the same O-number by default</label>
       <label><input type="checkbox" name="focas_poll" {{ 'checked' if focas.poll }}>
@@ -112,6 +120,7 @@
       <div class="hint">Turn this off if the control runs short of FOCAS connections &mdash; transfers
         keep working either way.</div>
       <div class="hint">The Pi connects to the CNC; no login is needed. The CNC needs FOCAS2/Ethernet enabled (port 8193 by default).</div>
+      </div>
     </div>
 
     <div data-show="smb ftp">
@@ -159,10 +168,16 @@
   };
   const type = document.getElementById("type");
   const transport = document.getElementById("serial_transport");
+  const focasStatus = document.getElementById("focas_status");
+  const focasStatusTypes = {{ focas_status_types | tojson }};
   function update() {
     const proto = type.selectedOptions[0].dataset.protocol;
     const keys = [proto];
     if (proto === "serial") keys.push("serial-" + transport.value);
+    if (focasStatusTypes.includes(type.value)) {
+      keys.push("ftp-fanuc");
+      if (focasStatus.checked) keys.push("focas-status");
+    }
     document.querySelectorAll("[data-show]").forEach(el => {
       el.style.display = el.dataset.show.split(" ").some(k => keys.includes(k)) ? "" : "none";
     });
@@ -178,6 +193,7 @@
   }
   type.addEventListener("change", update);
   transport.addEventListener("change", update);
+  focasStatus.addEventListener("change", update);
   update();
 })();
 </script>
