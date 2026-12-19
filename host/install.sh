@@ -79,12 +79,15 @@ hotspot)
 esac
 export OFFICE_MODE
 
-apt-get update
-apt-get -y full-upgrade
-apt-get install -y nftables cockpit unattended-upgrades restic curl smartmontools
+# Never stop to ask (config-file questions, service restarts): the installer must not wait on
+# a prompt that tee or tmux may hide. </dev/null: apt can't read the terminal either.
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+apt-get update </dev/null
+apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade </dev/null
+apt-get install -y nftables cockpit unattended-upgrades restic curl smartmontools </dev/null
 # brltty claims CH340 USB serial adapters, and ModemManager sends "AT" probes down new
 # serial ports (garbage at the CNC). Neither is wanted on a DNC server.
-apt-get purge -y brltty modemmanager 2>/dev/null || true
+apt-get purge -y brltty modemmanager </dev/null 2>/dev/null || true
 dpkg-reconfigure -f noninteractive unattended-upgrades
 
 # Docker Engine + compose plugin
@@ -137,7 +140,8 @@ else
     docker compose run --rm --no-deps punchtape-admin python -m punchtape.cli office-mode --client
 fi
 docker compose run --rm --no-deps punchtape-admin python -m punchtape.cli render
-docker compose run --rm --no-deps punchtape-admin python -m punchtape.cli set-admin-password
+# Asked on this terminal, not inside the container: works when the output goes through tee.
+PUNCHTAPE_INSTALL=1 ./host/reset-admin-password.sh
 
 # Firewall: boot-time include of the generated rules. If they are ever missing or
 # invalid, a locked-down fallback is loaded instead of booting with no firewall.

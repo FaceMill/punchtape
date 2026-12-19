@@ -176,9 +176,21 @@ sudo ./host/install.sh 2>&1 | tee ~/install.log
 ```
 
 If the connection drops, log in again and run `tmux attach -t install` (inside tmux already,
-you'll see "sessions should be nested with care": just run the installer there). If the
+you'll see "sessions should be nested with care": just run the installer there). To leave tmux
+with the installer still running, press **Ctrl-B, then D**; Ctrl-Z pauses it instead. If the
 installer stopped part-way, run it again: it carries on where it can, and asks for the admin
 password again.
+
+**Connected from another network (a VPN, say)?** When the installer finishes, the firewall
+lets in SSH, the admin page and the share only from the office subnet the server is on, so new
+connections from your network are refused. The session you installed from stays open: before
+closing it, allow your network (your VPN's subnet, e.g. `192.168.2.0/24`):
+
+```bash
+sudo docker compose exec punchtape-admin python -m punchtape.cli office-subnet --add 192.168.2.0/24
+```
+
+Later changes: the admin page's *Network* page, or the same command (`--remove`, `--list`).
 
 It takes 15–30 minutes, mostly building the container images, and does the following:
 

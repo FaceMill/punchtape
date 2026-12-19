@@ -2,9 +2,10 @@
 
     python -m punchtape.cli init [--office-subnet CIDR] [--force]
     python -m punchtape.cli render
-    python -m punchtape.cli set-admin-password [--generate]
+    python -m punchtape.cli set-admin-password [--generate | --stdin]
     python -m punchtape.cli office-mode --hotspot SSID [--password PW] | --client [--office-subnet CIDR]
     python -m punchtape.cli companion --add NAME --port PORT [--note TEXT] | --remove NAME | --list
+    python -m punchtape.cli office-subnet --add CIDR | --remove CIDR | --list
 """
 import argparse
 import getpass
@@ -78,6 +79,46 @@ def cmd_office_mode(args):
     return 0
 
 
+def cmd_office_subnet(args):
+    """Allow (or stop allowing) another office-side subnet, e.g. a VPN, and apply it to the
+    running firewall and office share. The shell way to do what the Network page does, for
+    when the admin page itself can't be reached from where you are."""
+    site = config.load()
+    nets = site["office"]["allowed_subnets"]
+    if args.list:
+        print("\n".join(f"  {n}" for n in nets))
+        return 0
+    try:
+        cidr = str(config._subnet(args.add or args.remove, "Subnet"))
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    if args.add:
+        if cidr in nets:
+            print(f"{cidr} is already allowed.")
+            return 0
+        nets.append(cidr)
+        what = f"Office access now allowed from {cidr}."
+    else:
+        if cidr not in nets:
+            print(f"{cidr} isn't in the allowed list.", file=sys.stderr)
+            return 1
+        nets.remove(cidr)
+        what = f"Office access from {cidr} removed."
+    try:
+        config.save(site)          # refuses an empty list
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 1
+    try:
+        system.apply_site(site)
+    except Exception as e:
+        print(f"Saved, but applying it failed: {e}", file=sys.stderr)
+        return 1
+    print(what)
+    return 0
+
+
 def cmd_companion(args):
     """Open (or close) an office-side port for another app running on this Pi, and
     re-render the firewall. PunchTape does not start, stop or update that app; the port
@@ -127,6 +168,16 @@ def cmd_set_admin_password(args):
         print(f"Admin password set to: {pw}")
         print("Log in as 'admin' and change it under Account.")
         return 0
+    if args.stdin:
+        # host/reset-admin-password.sh asks on the host's terminal and pipes the password in:
+        # "docker compose run" has no terminal when the installer's output goes through tee.
+        pw = sys.stdin.readline().rstrip("\n")
+        if len(pw) < 10:
+            print("Use at least 10 characters.", file=sys.stderr)
+            return 1
+        config.set_admin_password_hash(generate_password_hash(pw))
+        print("Admin password set. Log in as 'admin'.")
+        return 0
     # Ask again on a typo instead of failing: the installer stops if this fails.
     for _ in range(3):
         pw = getpass.getpass("New admin password (at least 10 characters): ")
@@ -154,7 +205,9 @@ def main():
     p.set_defaults(func=cmd_init)
     sub.add_parser("render").set_defaults(func=cmd_render)
     p = sub.add_parser("set-admin-password")
-    p.add_argument("--generate", action="store_true", help="set a random password and print it")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--generate", action="store_true", help="set a random password and print it")
+    g.add_argument("--stdin", action="store_true", help="read the password from standard input (one line)")
     p.set_defaults(func=cmd_set_admin_password)
     p = sub.add_parser("companion", help="open an office-side port for another app on this Pi")
     g = p.add_mutually_exclusive_group(required=True)
@@ -164,6 +217,12 @@ def main():
     p.add_argument("--port", type=int, help="the TCP port it listens on")
     p.add_argument("--note", help="what it is, shown by --list")
     p.set_defaults(func=cmd_companion)
+    p = sub.add_parser("office-subnet", help="allow another office-side subnet (e.g. a VPN)")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--add", metavar="CIDR")
+    g.add_argument("--remove", metavar="CIDR")
+    g.add_argument("--list", action="store_true")
+    p.set_defaults(func=cmd_office_subnet)
     p = sub.add_parser("office-mode")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--hotspot", metavar="SSID")
