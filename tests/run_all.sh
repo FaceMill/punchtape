@@ -87,8 +87,8 @@ suite "backup / restore drill"   "-v $SCRATCH/proj:/project:ro debian:bookworm-s
 suite "Pi 5 kernel switch (4K pages)" "-v $SCRATCH/proj:/project:ro debian:trixie-slim" "bash /project/tests/test_pi_kernel.sh"
 suite "update to a release"      "-v $SCRATCH/proj:/project:ro debian:bookworm-slim" \
     "apt-get -qq update >/dev/null && apt-get -qq install -y git >/dev/null 2>&1 && bash /project/tests/test_update.sh"
-for v in bookworm trixie; do
-    suite "network setup (NetworkManager, $v)" "--privileged -v $SCRATCH/proj:/project:ro debian:$v" "bash /project/tests/test_setup_network.sh"
+for v in debian:bookworm debian:trixie ubuntu:26.04; do
+    suite "network setup (NetworkManager, $v)" "--privileged -v $SCRATCH/proj:/project:ro $v" "bash /project/tests/test_setup_network.sh"
 done
 suite "FOCAS bridge (32-bit ARM)" "--platform linux/arm/v7 -e PYTHONPATH=/app -v $T:/tests:ro local/punchtape-focas" "timeout 300 python /tests/test_focas_bridge.py"
 suite "FOCAS bridge (x86-64)"    "--platform linux/amd64 -e PYTHONPATH=/app -v $T:/tests:ro local/punchtape-focas:amd64" "timeout 300 python /tests/test_focas_bridge.py"

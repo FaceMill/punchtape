@@ -8,6 +8,8 @@
 #               one port   (CNC_IF=eth1):        on that port
 #               several    (CNC_IF="eth1 eth2"): bridge br-cnc over all of them, so the Pi
 #                                                acts as the switch (port order doesn't matter)
+#               a VLAN     (CNC_IF=eth0.50):     tagged VLAN 50 on eth0, which may also be the
+#                                                office port; a managed switch keeps them apart
 # Afterwards, change addresses in the admin web page, not here. Safe to run again.
 set -euo pipefail
 
@@ -21,6 +23,19 @@ for p in "$OFFICE_IF" "${CNC_PORTS[@]}"; do
 done
 for p in "${CNC_PORTS[@]}"; do
     [ "$p" != "$OFFICE_IF" ] || { echo "$p can't be both the office and a CNC port." >&2; exit 1; }
+done
+
+# CNC network on a VLAN: CNC_IF=<port>.<VLAN id>. The port carries the VLAN tagged; the
+# switch port of each machine is untagged in it. Only on its own: a VLAN isn't bridged.
+VLAN_PARENT='' VLAN_ID=''
+for p in "${CNC_PORTS[@]}"; do
+    [[ $p =~ ^(.+)\.([0-9]+)$ ]] || continue
+    [ ${#CNC_PORTS[@]} -eq 1 ] || { echo "A VLAN ($p) can't be bridged with other CNC ports: use it alone." >&2; exit 1; }
+    VLAN_PARENT=${BASH_REMATCH[1]} VLAN_ID=$((10#${BASH_REMATCH[2]}))
+    [ "$VLAN_ID" -ge 1 ] && [ "$VLAN_ID" -le 4094 ] || { echo "VLAN id in $p must be 1 to 4094." >&2; exit 1; }
+    ip link show "$VLAN_PARENT" >/dev/null 2>&1 || { echo "No port named $VLAN_PARENT (for the VLAN $p)." >&2; exit 1; }
+    [ "$(nmcli -g GENERAL.TYPE device show "$VLAN_PARENT" 2>/dev/null || true)" != wifi ] \
+        || { echo "$VLAN_PARENT is Wi-Fi: a VLAN needs a wired port." >&2; exit 1; }
 done
 
 # Office side. OFFICE_MODE=hotspot: host/setup-hotspot.sh makes OFFICE_IF the access point
@@ -71,7 +86,10 @@ done
 CNC_IP_SETTINGS=(ipv4.method manual ipv4.addresses "$CNC_ADDR" ipv4.never-default yes
                  ipv4.ignore-auto-dns yes ipv6.method disabled
                  connection.autoconnect yes connection.autoconnect-priority 100)
-if [ ${#CNC_PORTS[@]} -eq 1 ]; then
+if [ -n "$VLAN_PARENT" ]; then
+    nmcli connection add type vlan ifname "${CNC_PORTS[0]}" con-name cnc-net \
+        vlan.parent "$VLAN_PARENT" vlan.id "$VLAN_ID" "${CNC_IP_SETTINGS[@]}" >/dev/null
+elif [ ${#CNC_PORTS[@]} -eq 1 ]; then
     nmcli connection add type ethernet ifname "${CNC_PORTS[0]}" con-name cnc-net "${CNC_IP_SETTINGS[@]}" >/dev/null
 else
     # No spanning tree: nothing else bridges this network, and STP would hold ports

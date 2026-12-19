@@ -145,7 +145,7 @@ sudo nano .env
 | `CNC_UID` / `CNC_GID` | Leave `2000` unless that ID is already used on the Pi |
 | `ENABLE_NMBD` | Leave `no` unless a control can only connect by name instead of IP |
 | `OFFICE_IF` | Leave `eth0` (Wi-Fi test bench: `wlan0`) |
-| `CNC_IF` | Leave `eth1`. Several ports, e.g. `"eth1 eth2"`, are bridged as `br-cnc` (the Pi acts as the switch) |
+| `CNC_IF` | Leave `eth1`. Several ports, e.g. `"eth1 eth2"`, are bridged as `br-cnc` (the Pi acts as the switch). A VLAN on one cable: `eth0.50` (see [One port and a VLAN](#one-port-and-a-vlan)) |
 
 Each setting once: if a name appears twice, the last line wins. Everything else (machines,
 users, IPs, firewall) is configured later in the web page.
@@ -485,7 +485,8 @@ login work again.
 The server isn't tied to the Pi. Any **Linux** machine running Docker Engine can host it,
 for example an x86-64 mini PC or a VM, as long as it has:
 
-- **Two network ports** (office and CNC switch). In a VM, two bridged adapters.
+- **Two network ports** (office and CNC switch), or one port and a managed switch with a VLAN
+  for the CNCs ([below](#one-port-and-a-vlan)). In a VM, two bridged adapters.
 - **NetworkManager, nftables and systemd** (Debian 12 or Ubuntu 22.04/24.04). The admin page
   changes addresses through `nmcli`; the firewall and timers run on the host.
 - **Docker Engine**, not Docker Desktop: Desktop hides the network ports behind its own VM.
@@ -505,6 +506,23 @@ run 32-bit containers), only FANUC FOCAS machines are affected. Pi-only health r
 
 Not yet tested on real non-Pi hardware; the FOCAS bridge has been tested on all three
 platforms under emulation.
+
+### One port and a VLAN
+
+With a managed switch (UniFi, Cisco, HPE...), the CNC network can be a VLAN on the same cable
+as the office network, so a machine with one Ethernet port needs no adapter. The switch keeps
+the two apart instead of separate cabling, so its configuration is part of the security:
+
+1. **On the switch:** create the CNC VLAN (e.g. 50) as a **VLAN-only** network: no gateway
+   address, no DHCP, no routing to other networks. (UniFi: *Settings* → *Networks* → *New*,
+   type *VLAN Only*.)
+2. The server's switch port: office network untagged (native), CNC VLAN **tagged**.
+3. Each machine's switch port: CNC VLAN untagged (native), **nothing else** allowed.
+4. In `.env`: `OFFICE_IF=eth0` and `CNC_IF=eth0.50` (port name, dot, VLAN id).
+
+The installer creates the VLAN connection; the rest works as with two ports (firewall, Samba
+and FTP listen on `eth0.50` for the CNC side). Check after installing that an office PC can't
+reach `192.168.50.1` and a machine can't reach the office network.
 
 ## Test bench (Wi-Fi and USB adapters)
 

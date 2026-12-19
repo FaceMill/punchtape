@@ -47,7 +47,8 @@ network. This server sits between the two:
 - Each machine reaches **only its own folder**, over whatever its control supports.
 - Files flow both ways: drop a program in the office, run it at the machine; save at
   the machine, see it in the office. Nothing is copied: every protocol serves the same folders.
-- The CNC network is a separate physical switch on the Pi's second network port.
+- The CNC network is a separate physical switch on the Pi's second network port (or a VLAN
+  on a managed switch, for a host with one port).
   The Pi **never routes** between the two networks, and the CNC side has no gateway.
 - Everything is managed from a web page: machines, users, network settings, live
   status, serial DNC, FOCAS, logs.

@@ -47,7 +47,8 @@ Not supported yet:
   appears on the other immediately.
 - **Two-way, no approval workflow.**
 - **Simple local accounts** (no Active Directory).
-- **No VLAN.** A dedicated switch for the CNCs on the Pi's second network port.
+- **No VLAN** by default: a dedicated switch for the CNCs on the Pi's second network port.
+  A host with one port can use a VLAN on a managed switch instead (`CNC_IF=eth0.50`).
 - **IT approval required** before connecting the Pi to the office network.
 - **IT supplies** the office IP (DHCP reservation), hostname, and subnet.
 - **Web management**: a custom admin page (`punchtape-admin`) owns all configuration.

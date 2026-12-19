@@ -144,4 +144,38 @@ profiles_before=$(profiles)
 check "refuses an office port that is still a CNC port, changes nothing" \
       '! OFFICE_IF=wlan0 CNC_IF=eth1 bash "$SETUP" >/tmp/run-cncport.log 2>&1 && grep -q "still set up as a CNC port" /tmp/run-cncport.log && [ "$(profiles)" = "$profiles_before" ] && [ "$(nmcli -g GENERAL.CONNECTION device show wlan0)" = cnc-net ]'
 
+# --- CNC network on a VLAN of the office port (one cable, a managed switch) ----------------
+# Office is on eth2 now (previous section); wlan0 is the CNC port.
+OFFICE_IF=eth2 CNC_IF=eth2.50 bash "$SETUP" >/tmp/run-vlan.log 2>&1; rc=$?
+sleep 3
+check "VLAN: script succeeds" '[ $rc -eq 0 ]'
+check "VLAN: cnc-net is VLAN 50 on eth2, 192.168.50.1/24 on eth2.50" \
+      '[ "$(nmcli -g connection.type,vlan.parent,vlan.id connection show cnc-net)" = "$(printf "vlan\neth2\n50")" ] && [ "$(addr eth2.50)" = 192.168.50.1/24 ]'
+check "VLAN: office still on eth2 with its address, the only profile there" \
+      '[ "$(nmcli -g GENERAL.CONNECTION device show eth2)" = office-net ] && [ "$(addr eth2)" = 10.30.0.10/16 ]'
+check "VLAN: the previous CNC port is released" '[ "$(nmcli -g GENERAL.CONNECTION device show wlan0)" != cnc-net ]'
+check "VLAN: exactly one cnc-net, no bridge ports left" \
+      '[ "$(nmcli -g NAME connection show | grep -cx cnc-net)" = 1 ] && ! nmcli -g NAME connection show | grep -q "^cnc-port-"'
+check "VLAN: never touches the office port's auto-configuration" '! grep -q "interface-name:eth2," /etc/NetworkManager/conf.d/90-cnc-ports.conf && ! grep -qx "no-auto-default+=interface-name:eth2" /etc/NetworkManager/conf.d/90-cnc-ports.conf'
+OFFICE_IF=eth2 CNC_IF=eth2.50 bash "$SETUP" >/tmp/run-vlan2.log 2>&1; rc=$?
+sleep 3
+check "VLAN: running it again gives the same result" \
+      '[ $rc -eq 0 ] && [ "$(nmcli -g NAME connection show | grep -cx cnc-net)" = 1 ] && [ "$(addr eth2.50)" = 192.168.50.1/24 ] && [ "$(addr eth2)" = 10.30.0.10/16 ]'
+nmcli connection modify cnc-net ipv4.addresses 192.168.60.1/24 && nmcli connection up cnc-net >/dev/null
+sleep 3
+check "VLAN: admin page CNC address change applies" '[ "$(addr eth2.50)" = 192.168.60.1/24 ] && [ "$(addr eth2)" = 10.30.0.10/16 ]'
+pkill NetworkManager; sleep 2
+ip link del eth2.50 2>/dev/null
+ip addr flush dev eth2; ip link set eth2 down; ip link set eth2 up
+rm -rf /run/NetworkManager
+start_nm; sleep 6
+check "VLAN: after a restart, office and VLAN come back" '[ "$(addr eth2)" = 10.30.0.10/16 ] && [ "$(addr eth2.50)" = 192.168.60.1/24 ]'
+
+profiles_before=$(profiles)
+check "VLAN: refuses VLAN id 0 and 4095" \
+      '! OFFICE_IF=eth2 CNC_IF=eth2.0 bash "$SETUP" >/dev/null 2>&1 && ! OFFICE_IF=eth2 CNC_IF=eth2.4095 bash "$SETUP" >/dev/null 2>&1'
+check "VLAN: refuses a VLAN bridged with other ports" '! OFFICE_IF=eth2 CNC_IF="eth2.50 eth1" bash "$SETUP" >/tmp/run-vlanbr.log 2>&1 && grep -q "use it alone" /tmp/run-vlanbr.log'
+check "VLAN: refuses a VLAN on a port that doesn't exist" '! OFFICE_IF=eth2 CNC_IF=eth9.50 bash "$SETUP" >/tmp/run-vlan9.log 2>&1 && grep -q "No port named eth9" /tmp/run-vlan9.log'
+check "VLAN: refusals change nothing" '[ "$(profiles)" = "$profiles_before" ] && [ "$(addr eth2.50)" = 192.168.60.1/24 ]'
+
 [ $fails -eq 0 ] && echo "ALL PASSED" || { echo "$fails FAILED"; tail -20 /tmp/run2.log; exit 1; }
