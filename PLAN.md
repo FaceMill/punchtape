@@ -172,7 +172,10 @@ and reached over an SSH tunnel (see `docker-compose.yml`).
 
 Everything below runs in Docker on a Mac. On real hardware so far: the Pi 5 page-size problem
 (see Open items), and **real controls connected over SMB1 with NTLMv1: a Haas and the Siemens
-840D PCU 50 (Windows XP)**, plus the PCU 50's DOS Ghost-backup client over LANMAN. FTP, FOCAS and RS-232 have not met a real control yet. Run it all again with
+840D PCU 50 (Windows XP)**, plus the PCU 50's DOS Ghost-backup client over LANMAN, and **FOCAS reads
+from a FANUC 30i-M** (x86-64 library on an x86-64 PC: model, status, folder listing; a 30i reports
+program sizes in 500-byte blocks and leaves some folder fields unset). FTP, FOCAS program transfer,
+FOCAS on a Pi 5 and RS-232 have not met a real control yet. Run it all again with
 `tests/run_all.sh --fullstack` (see `tests/README.md`).
 
 | Suite | What it covers |

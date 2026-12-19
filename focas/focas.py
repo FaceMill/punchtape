@@ -294,10 +294,22 @@ def folder(h, path, limit=2000):
         if num.value <= 0:
             break
         for e in buf[:min(num.value, 10)]:
-            out.append({"name": _text(e.d_f), "folder": e.data_kind == 0, "size": e.size,
-                        "comment": _text(e.comment),
-                        "modified": f"{e.year:04d}-{e.mon:02d}-{e.day:02d} {e.hour:02d}:{e.min:02d}" if e.year else ""})
+            # A 30i leaves size, comment and date unset for some folders (whatever was in its
+            # memory), so a folder reports none of them. Sizes are what the control reports:
+            # a 30i rounds them up to the 500-byte blocks a program occupies.
+            is_folder = e.data_kind == 0
+            out.append({"name": _text(e.d_f), "folder": is_folder, "size": 0 if is_folder else max(0, e.size),
+                        "comment": "" if is_folder else _text(e.comment),
+                        "modified": "" if is_folder else _date(e)})
     return out
+
+
+def _date(e):
+    """"YYYY-MM-DD hh:mm", or "" when the control gave no date or an impossible one."""
+    if not (1980 <= e.year <= 2100 and 1 <= e.mon <= 12 and 1 <= e.day <= 31
+            and 0 <= e.hour <= 23 and 0 <= e.min <= 59):
+        return ""
+    return f"{e.year:04d}-{e.mon:02d}-{e.day:02d} {e.hour:02d}:{e.min:02d}"
 
 
 # --- program text --------------------------------------------------------------

@@ -72,6 +72,10 @@ class FakeLib:
         page = self.entries[start:start + want]
         for i, (kind, name) in enumerate(page):
             buf[i].data_kind, buf[i].d_f, buf[i].size, buf[i].year, buf[i].mon, buf[i].day = kind, name.encode(), 100 + i, 2026, 10, 19
+            if kind == 0:  # as a real 30i-M sends some folders: leftover memory in the unused fields
+                buf[i].size, buf[i].comment, buf[i].year, buf[i].mon, buf[i].hour = 278033516, b"\x10\xe7\xb28", 5, 0, 4238
+            if name == "O0005":  # an impossible date
+                buf[i].year, buf[i].mon, buf[i].day = 23, 4242, -29904
         num._obj.value = len(page); return 0
 import ctypes
 focas._lib = FakeLib()
@@ -83,6 +87,9 @@ check(focas.current_folder(1) == "//CNC_MEM/USER/PATH1/", "current folder read")
 listing = focas.folder(1, "//CNC_MEM/USER/PATH1/")
 check(len(listing) == 23 and listing[0]["folder"] and listing[0]["name"] == "SUB" and listing[-1]["name"] == "O0022"
       and listing[1]["modified"].startswith("2026-10-19"), f"folder listing read in pages ({len(listing)} entries)")
+check(listing[0]["size"] == 0 and listing[0]["comment"] == "" and listing[0]["modified"] == "",
+      f"a folder's unset size, comment and date are ignored: {listing[0]}")
+check([e["modified"] for e in listing if e["name"] == "O0005"] == [""], "an impossible date is left blank")
 FakeLib.cnc_rdpdf_curdir = lambda self, h, typ, buf: 1  # EW_FUNC: no program folders on this control
 check(focas.current_folder(1) is None, "a control without program folders is detected")
 FakeLib.cnc_rdopmsg = lambda self, h, typ, length, m: 6

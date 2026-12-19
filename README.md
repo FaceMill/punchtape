@@ -356,8 +356,9 @@ network. The last full run passed everything:
 
 Details in [tests/README.md](tests/README.md). Confirmed on real controls: SMB1
 shares from a Haas and from a Siemens 840D PCU 50 (Windows XP), and the PCU 50's DOS
-service boot (Ghost backup) over LAN Manager, enabled by hand. Not yet tried on real hardware: FTP,
-FOCAS (the library on a real Pi 5 and a real FANUC control) and RS-232 through real USB serial adapters.
+service boot (Ghost backup) over LAN Manager, enabled by hand; FOCAS reads (model, status, program
+folder listing) from a FANUC 30i-M with the x86-64 library on an x86-64 PC. Not yet tried on real
+hardware: FTP, FOCAS program transfer, FOCAS on a real Pi 5, and RS-232 through real USB serial adapters.
 
 ## Repository layout
 
