@@ -49,10 +49,13 @@ check("192.168.2.0/24" in r.stdout, "--list shows it")
 r = cli("office-subnet", "--add", "not-a-subnet")
 check(r.returncode == 1 and "not a valid subnet" in r.stderr, "a bad subnet is refused")
 r = cli("office-subnet", "--remove", "192.168.2.0/24")
-check(r.returncode == 0 and config.load()["office"]["allowed_subnets"] == before, "--remove takes it out")
+check(r.returncode == 2 and "locked out" in r.stderr and "192.168.2.0/24" in config.load()["office"]["allowed_subnets"],
+      "--remove without --yes warns about lockout and changes nothing")
+r = cli("office-subnet", "--remove", "192.168.2.0/24", "--yes")
+check(r.returncode == 0 and config.load()["office"]["allowed_subnets"] == before, "--remove --yes takes it out")
 for n in before[1:]:
-    cli("office-subnet", "--remove", n)
-r = cli("office-subnet", "--remove", before[0])
+    cli("office-subnet", "--remove", n, "--yes")
+r = cli("office-subnet", "--remove", before[0], "--yes")
 check(r.returncode == 1 and config.load()["office"]["allowed_subnets"] == before[:1],
       "the last allowed subnet can't be removed (that would lock everyone out)")
 

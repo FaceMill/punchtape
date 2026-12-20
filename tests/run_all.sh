@@ -126,6 +126,7 @@ mkdir -p "$SCRATCH/demo/config" "$SCRATCH/demo/generated" "$SCRATCH/demo/srv" "$
 docker run --rm -e PUNCHTAPE_DRY_RUN=1 -e PYTHONPATH=/app -e CNC_UID=2000 -e CNC_GID=2000 -v "$SCRATCH/demo/config":/app/config -v "$SCRATCH/demo/generated":/app/generated \
     -v "$SCRATCH/demo/srv":/srv/cnc -v "$SCRATCH/demo/tls":/tls -v "$T/demo":/demo:ro local/punchtape-admin sh -c \
     'openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -keyout /tls/key.pem -out /tls/cert.pem 2>/dev/null && python /demo/seed.py' 2>&1 | grep -v INFO | tail -1
+docker rm -f punchtape-test-demo >/dev/null 2>&1   # left over if an earlier run was interrupted
 docker run -d --name punchtape-test-demo --cap-add NET_ADMIN -p 127.0.0.1:18443:8443 -e PUNCHTAPE_DRY_RUN=1 -e CNC_UID=2000 -e CNC_GID=2000 \
     -v "$SCRATCH/demo/config":/app/config -v "$SCRATCH/demo/generated":/app/generated -v "$SCRATCH/demo/srv":/srv/cnc \
     -v "$SCRATCH/demo/tls":/tls:ro -v "$T/demo":/demo:ro local/punchtape-admin sh -c \

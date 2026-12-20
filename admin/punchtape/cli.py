@@ -5,7 +5,7 @@
     python -m punchtape.cli set-admin-password [--generate | --stdin]
     python -m punchtape.cli office-mode --hotspot SSID [--password PW] | --client [--office-subnet CIDR]
     python -m punchtape.cli companion --add NAME --port PORT [--note TEXT] | --remove NAME | --list
-    python -m punchtape.cli office-subnet --add CIDR | --remove CIDR | --list
+    python -m punchtape.cli office-subnet --add CIDR | --remove CIDR --yes | --list
 """
 import argparse
 import getpass
@@ -103,6 +103,13 @@ def cmd_office_subnet(args):
         if cidr not in nets:
             print(f"{cidr} isn't in the allowed list.", file=sys.stderr)
             return 1
+        if not args.yes:
+            # The Network page refuses to drop the subnet you're browsing from; here the
+            # container can't see where the SSH session comes from, so the caller confirms.
+            print(f"Removing {cidr} refuses new SSH, admin page and share connections from it.\n"
+                  "If you're connected from that network, you'll be locked out. "
+                  "Add --yes to remove it.", file=sys.stderr)
+            return 2
         nets.remove(cidr)
         what = f"Office access from {cidr} removed."
     try:
@@ -222,6 +229,7 @@ def main():
     g.add_argument("--add", metavar="CIDR")
     g.add_argument("--remove", metavar="CIDR")
     g.add_argument("--list", action="store_true")
+    p.add_argument("--yes", action="store_true", help="confirm --remove (it can lock you out)")
     p.set_defaults(func=cmd_office_subnet)
     p = sub.add_parser("office-mode")
     g = p.add_mutually_exclusive_group(required=True)

@@ -33,9 +33,25 @@ generate() {
 if [ "${1:-}" = --generate ]; then
     generate
 elif ! { : </dev/tty; } 2>/dev/null; then
-    # No terminal at all (run from a script or a service): a random one, printed.
-    echo "No terminal to type a password on; setting a random one."
-    generate
+    # No terminal (ssh without -t, a script). Never replace a working password, and never
+    # print a new one: the installer's output usually goes into a log through tee.
+    if [ -z "${PUNCHTAPE_INSTALL:-}" ]; then
+        echo "No terminal to type a password on. Run this from an SSH session or the Pi's own" >&2
+        echo "screen, or use --generate to set a random one and print it." >&2
+        exit 1
+    fi
+    if [ -s config/admin.json ]; then
+        echo "No terminal to type a password on: keeping the existing admin password."
+        exit 0
+    fi
+    # First install: a random password in a root-only file, not on screen or in the log.
+    pw=$(head -c 48 /dev/urandom | base64 | tr -d '/+=\n' | cut -c1-16)
+    (umask 077; printf '%s\n' "$pw" > config/initial-admin-password)
+    printf '%s\n' "$pw" | set_password >/dev/null
+    unset pw
+    echo "No terminal to type a password on: a random admin password is in"
+    echo "  $PROJECT_DIR/config/initial-admin-password   (readable by root only)"
+    echo "Log in with it, change it under Account, then delete that file."
 else
     done_=no
     for _ in 1 2 3; do

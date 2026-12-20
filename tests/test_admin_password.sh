@@ -5,7 +5,9 @@
 # output goes through tee -- the case where the container's own prompt couldn't be answered.
 # `script` gives the run a real pseudo-terminal, as an SSH session does.
 set -u
-RESET=${RESET:-/project/host/reset-admin-password.sh}
+# A writable copy: with no terminal, the script reads and writes config/.
+rm -rf /tmp/proj && mkdir -p /tmp/proj/config && cp -r /project/host /tmp/proj/
+RESET=/tmp/proj/host/reset-admin-password.sh
 fails=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 
@@ -45,10 +47,28 @@ reset_fake
 PUNCHTAPE_INSTALL=1 on_tty 'correct-horse-battery\ncorrect-horse-battery\n' "bash $RESET"
 check "from the installer: no lockout note" '[ -s /tmp/docker.stdin ] && ! grep -q "locks that computer out" /tmp/tty.log'
 
+# --- no terminal at all (ssh without -t, a script) ------------------------------------
 reset_fake
 setsid bash "$RESET" </dev/null >/tmp/out 2>&1; rc=$?
-check "no terminal at all: a random password is set instead of waiting forever" \
-      '[ $rc -eq 0 ] && grep -q -- "set-admin-password --generate" /tmp/docker.args && grep -q "No terminal" /tmp/out'
+check "no terminal, manual reset: refuses (exit 1), sets nothing" \
+      '[ $rc -eq 1 ] && [ ! -f /tmp/docker.args ] && grep -q "No terminal" /tmp/out'
+
+reset_fake
+echo '{"password_hash": "existing"}' > /tmp/proj/config/admin.json
+PUNCHTAPE_INSTALL=1 setsid bash "$RESET" </dev/null >/tmp/out 2>&1; rc=$?
+check "no terminal, install re-run: the existing password is kept, nothing sent to the container" \
+      '[ $rc -eq 0 ] && [ ! -f /tmp/docker.args ] && grep -q "keeping the existing" /tmp/out'
+
+reset_fake
+rm -f /tmp/proj/config/admin.json /tmp/proj/config/initial-admin-password
+PUNCHTAPE_INSTALL=1 setsid bash "$RESET" </dev/null 2>&1 | tee /tmp/out >/dev/null; rc=${PIPESTATUS[0]}
+pw=$(cat /tmp/proj/config/initial-admin-password 2>/dev/null)
+check "no terminal, first install: a random password in a root-only file" \
+      '[ $rc -eq 0 ] && [ ${#pw} -ge 12 ] && [ "$(stat -c %a /tmp/proj/config/initial-admin-password)" = 600 ]'
+check "...the same password is set in the container (--stdin)" \
+      '[ "$(cat /tmp/docker.stdin)" = "$pw" ] && grep -q -- "--stdin" /tmp/docker.args'
+check "...and it is NOT printed (so not in a tee'd install log); the file is named instead" \
+      '! grep -qF -- "$pw" /tmp/out && grep -q "initial-admin-password" /tmp/out'
 
 reset_fake
 bash "$RESET" --generate </dev/null >/dev/null 2>&1

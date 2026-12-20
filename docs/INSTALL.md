@@ -190,7 +190,8 @@ closing it, allow your network (your VPN's subnet, e.g. `192.168.2.0/24`):
 sudo docker compose exec punchtape-admin python -m punchtape.cli office-subnet --add 192.168.2.0/24
 ```
 
-Later changes: the admin page's *Network* page, or the same command (`--remove`, `--list`).
+Later changes: the admin page's *Network* page, or the same command (`--list`, or
+`--remove <subnet> --yes`: it asks for `--yes` because removing the network you're on locks you out).
 
 It takes 15–30 minutes, mostly building the container images, and does the following:
 
