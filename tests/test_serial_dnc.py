@@ -298,5 +298,21 @@ post("/machines/dev1/delete")
 
 post("/machines/fanuc3/delete")
 check(manager.get("fanuc3") is None and config.find_machine(config.load(), "fanuc3") is None, "delete removes machine and worker")
+# Port errors in words a machinist can act on, without the path three times over
+import serial as _serial
+from punchtape.serial_dnc import open_error
+dev = "/dev/serial/by-id/usb-FTDI_X-if00-port0"
+try:
+    _serial.Serial(dev)
+except _serial.SerialException as e:
+    msg = open_error(dev, e)
+check(msg.startswith("USB adapter not found") and msg.count(dev) == 1, f"missing adapter: {msg}")
+try:
+    _serial.serial_for_url("socket://127.0.0.1:1", timeout=1)
+except _serial.SerialException as e:
+    msg = open_error("socket://127.0.0.1:1", e)
+check("refused the connection" in msg and "TCP Server mode" in msg, f"device server refusing: {msg}")
+check("doesn't answer" in open_error("socket://192.168.50.99:4001", _serial.SerialException("Could not open port: timed out")),
+      "device server not answering")
 print("ALL PASSED")
 os._exit(0)

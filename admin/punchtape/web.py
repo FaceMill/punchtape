@@ -471,7 +471,7 @@ def dnc_send(name):
         return redirect(url_for("web.machine_detail", name=name))
     events.log_event(w.m, "info", f"Manual send of {filename} queued from the web page")
     w.queue_send(path, delay)
-    flash(f"{filename} starts sending in {delay:g} s. Switch the control to DNC / Remote / Tape mode and "
+    flash(f"{filename} starts sending {'now' if not delay else f'in {delay:g} s'}. Switch the control to DNC / Remote / Tape mode and "
           "press Cycle Start.", "ok")
     return redirect(url_for("web.machine_detail", name=name))
 

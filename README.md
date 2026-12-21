@@ -264,6 +264,8 @@ transfer is running. *Install a different version* goes back. Behind it is
 and shows its log on the page. A server updated from a version before v0.16 needs
 `sudo ./host/install-units.sh` once to install those units.
 
+![Settings → Updates: the version this server runs, the newest version and when it last looked, a Check now button, and the choice between being told about new versions, installing them automatically at a chosen hour, or neither](docs/img/updates.png)
+
 **From the command line:**
 
 ```bash
@@ -392,7 +394,7 @@ docs/             INSTALL.md, RUNBOOK.md (shop staff), cnc-client-setup.md (per 
                    same Pi), img/ (screenshots used here)
 companions/       ready-made compose files for apps that run alongside (chatter.yml)
 tests/            all test suites and the simulated-Pi full-stack test
-tools/            make_logo.py (rewrites docs/img/logo.svg and logo.png)
+tools/            make_logo.py (rewrites docs/img/logo.svg and logo.png), screenshots.sh (retakes docs/img/*.png from the demo)
 docker-compose.yml
 PLAN.md           design decisions, review findings, open items
 ```

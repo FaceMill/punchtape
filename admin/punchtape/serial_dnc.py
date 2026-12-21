@@ -119,6 +119,26 @@ def _drop_connection(ser):
         pass
 
 
+def open_error(port: str, e: Exception) -> str:
+    """Why a port won't open, in words a machinist can act on (the raw error repeats the path)."""
+    errno = getattr(e, "errno", None)
+    text = str(e)
+    if port.startswith("socket://"):
+        where = port[len("socket://"):]
+        if isinstance(e, ConnectionRefusedError) or "refused" in text:
+            return f"Device server {where} refused the connection: check its TCP port and that it is in TCP Server mode"
+        if isinstance(e, TimeoutError) or "timed out" in text or errno in (110, 113, 101):
+            return f"Device server {where} doesn't answer: is it switched on and on the CNC network?"
+        return f"Cannot connect to device server {where}: {text}"
+    if errno == 2:
+        return f"USB adapter not found ({port}): is it plugged in? Check the list on the machine's Edit page"
+    if errno == 13:
+        return f"No permission to open {port}"
+    if errno == 16 or "busy" in text.lower() or "exclusively lock" in text:
+        return f"{port} is in use by another program"
+    return f"Cannot open {port}: {text}"
+
+
 def _chown(path: str):
     uid, gid = os.environ.get("CNC_UID"), os.environ.get("CNC_GID")
     if uid and gid:
@@ -181,7 +201,7 @@ class MachineWorker(threading.Thread):
             try:
                 self.ser = open_port(self.m)
             except Exception as e:
-                self.state, self.detail = "error", f"Cannot open {self.m['port']}: {e}"
+                self.state, self.detail = "error", open_error(self.m["port"], e)
                 if self.detail != self._last_error:
                     self._event("error", self.detail)
                     self._last_error = self.detail
