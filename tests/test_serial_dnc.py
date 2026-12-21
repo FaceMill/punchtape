@@ -202,7 +202,7 @@ check(any(cat == "error" for cat, _ in flashes(r)), "path traversal refused")
 # 5. Manual send from the web page with a custom delay
 fanuc.clear()
 r = post("/machines/fanuc3/dnc/send", filename="O0042.NC", delay="0")
-check(any("queued" in msg for _, msg in flashes(r)), "manual send queued")
+check(any("starts sending" in msg for _, msg in flashes(r)), "manual send queued")
 fanuc.wait_rx(len(small)); wait_state("fanuc3", {"idle"})
 check(bytes(fanuc.rx) == small, "manual send delivered")
 
@@ -249,7 +249,7 @@ check(fanuc.connections == before + 2, "Restart port reopens")
 post("/machines/fanuc3/edit", **{k: v for k, v in form.items() if k != "serial_enabled"})
 check(manager.status("fanuc3")["state"] == "disabled", "disabling stops the listener")
 r = post("/machines/fanuc3/dnc/send", filename="O0042.NC", delay="0")
-check(any("not running" in msg for _, msg in flashes(r)), "send refused while disabled")
+check(any("serial port is off" in msg for _, msg in flashes(r)), "send refused while disabled")
 
 # 10. Flow control "device": the device server does XON/XOFF with the control. A pause
 # shows here only as the device server no longer taking data.

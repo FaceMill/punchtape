@@ -1,0 +1,10 @@
+[Unit]
+Description=PunchTape: look for and install updates (Settings -> Updates on the admin page)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PROJECT_DIR=@PROJECT_DIR@
+ExecStart=/usr/bin/python3 @PROJECT_DIR@/host/auto-update.py
+TimeoutStartSec=1h

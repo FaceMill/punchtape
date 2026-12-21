@@ -345,7 +345,17 @@ ssh -L 9443:127.0.0.1:9443 <user>@<pi>      # then open https://localhost:9443
 
 ## 14. Maintenance
 
-**Update** (when no machine is transferring; the services restart, about a minute):
+**Update.** The easy way is the admin page: **Settings → Updates** shows the version running and
+the newest release (a banner on every page says when one is out). *Update now* installs it, or
+choose *Install it automatically* at an hour when the shop is closed. It never starts while a
+machine is transferring a program, and *Install a different version* goes back. A Pi updated
+from a version before v0.16 needs this once first, to install the updater's systemd units:
+```bash
+cd /opt/punchtape && sudo ./host/install-units.sh
+```
+
+From the command line instead (when no machine is transferring; the services restart, about a
+minute):
 ```bash
 cd /opt/punchtape
 ./host/update.sh --list      # the releases, and the one this Pi is on - write it down

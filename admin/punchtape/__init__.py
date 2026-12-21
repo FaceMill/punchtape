@@ -3,7 +3,7 @@ import logging
 
 from flask import Flask
 
-from . import config, machine_status, monitor, recycle, serial_dnc
+from . import config, machine_status, monitor, recycle, serial_dnc, updates
 from .network import office_change
 
 
@@ -27,4 +27,5 @@ def create_app():
     recycle.start_scheduler()
     monitor.start()
     machine_status.poller.start()
+    updates.start()
     return app

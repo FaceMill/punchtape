@@ -386,10 +386,12 @@ Typical starting points (confirm on the control):
 | Fanuc 0i / 16i / 18i / 21i | 4800 or 9600 | 7 | Even | 2 | XON/XOFF |
 | Haas | 9600 (up to 115200 on newer) | 7 | Even | 1 | XON/XOFF |
 
-After saving, the machine shows **listening** on the Status page (**idle** on its own page). That means the port is open.
+After saving, the machine shows **listening** on the Status page and on its own page. That means the port is open.
 
 Then do the first end-to-end test: punch the call program `O9999 (SEND O1234)`, watch the countdown on the
-machine's page, switch the control to DNC/Remote and press Cycle Start.
+machine's page, switch the control to DNC/Remote and press Cycle Start. `(SEND NEWEST)` sends whichever file
+arrived last in the machine's folder; the admin page's **Help → Loading and saving programs** explains the
+call program for operators.
 
 ## 9. Adding a machine later
 
@@ -398,7 +400,8 @@ No container restart is needed:
 1. Plug in the new adapter.
 2. Run `ls -l /dev/serial/by-id/` and note the new entry. Optionally add a udev name (step 4c).
 3. Test on the host with picocom (step 5). Close picocom afterwards.
-4. In the admin page, choose **Add machine**, pick the port, enter the settings and save.
+4. In the admin page, choose **Add machine**. Under the Serial port field, press **Rescan**, then **Use** on the
+   new adapter's row. Enter the settings and save.
 
 The only exception is an adapter with a major number not yet in `device_cgroup_rules`. Add the rule, then
 run `sudo docker compose up -d`.
@@ -407,7 +410,7 @@ run `sudo docker compose up -d`.
 
 | Symptom | Likely cause and fix |
 |---|---|
-| Port missing from the dropdown | Is it on the host (`ls /dev/serial/by-id/`)? If not, see step 3. If it's on the host but not in the container, check that `/dev:/dev` is in the compose file. |
+| Adapter not in the list under Serial port, even after **Rescan** | Is it on the host (`ls /dev/serial/by-id/`)? If not, see step 3. If it's on the host but not in the container, check that `/dev:/dev` is in the compose file. |
 | Adapter appears, then vanishes after a second | brltty (step 3b) |
 | **ERROR: Permission denied** | Missing cgroup rule for the device's major number (step 6) |
 | **ERROR: could not exclusively lock port** | Another program has the port open: two machines with the same port, picocom, ModemManager, or another DNC program |

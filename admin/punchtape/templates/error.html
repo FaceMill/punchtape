@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ title }}</h1>
+  <p>{{ text }}</p>
+  {% if detail and detail != text %}<p class="muted">{{ detail }}</p>{% endif %}
+  <div class="actions">
+    <button type="button" class="secondary" onclick="history.back()">Go back</button>
+    <a class="btn" href="{{ url_for('web.dashboard') }}">Status page</a>
+  </div>
+</div>
+{% endblock %}

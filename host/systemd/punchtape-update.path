@@ -1,0 +1,9 @@
+[Unit]
+Description=PunchTape: act on "Check now" and "Update now" from the admin page
+
+[Path]
+PathExists=@PROJECT_DIR@/config/update-request.json
+Unit=punchtape-update.service
+
+[Install]
+WantedBy=paths.target

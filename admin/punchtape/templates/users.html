@@ -2,7 +2,7 @@
 {% block title %}Office users{% endblock %}
 {% block content %}
 <h1>Office users</h1>
-<p class="muted">These logins open the office share from office PCs (SMB3). It contains every machine's folder.</p>
+<p class="muted">These logins open the CNC folder from office PCs. It contains every machine's folder.</p>
 <div class="card">
   <h2>Connecting from Windows</h2>
   <table style="max-width:620px">
@@ -25,14 +25,14 @@
       <td>
         <form method="post" action="{{ url_for('web.user_password', name=u.name) }}" class="actions" style="margin:0">
           <input type="hidden" name="csrf" value="{{ csrf }}">
-          <input type="password" name="password" placeholder="New password" autocomplete="new-password" style="max-width:180px">
-          <input type="password" name="repeat" placeholder="Repeat" autocomplete="new-password" style="max-width:180px">
-          <button class="secondary">Set</button>
+          <input type="password" name="password" placeholder="New password" aria-label="New password for {{ u.name }}" autocomplete="new-password" style="max-width:180px">
+          <input type="password" name="repeat" placeholder="Repeat" aria-label="Repeat new password for {{ u.name }}" autocomplete="new-password" style="max-width:180px">
+          <button class="secondary">Change password</button>
         </form>
       </td>
       <td style="text-align:right">
         <form method="post" action="{{ url_for('web.user_delete', name=u.name) }}" class="inline"
-              data-msg="Remove user {{ u.name }}?" onsubmit="return confirm(this.dataset.msg)">
+              data-msg="Remove user {{ u.name }}? Office PCs using this login lose access to the CNC folder." onsubmit="return confirm(this.dataset.msg)">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <button class="danger">Remove</button>
         </form>
@@ -53,6 +53,7 @@
     <div class="hint">Lowercase, e.g. <span class="mono">jsmith</span> or <span class="mono">programmer</span>.</div>
     <label for="password">Password</label>
     <input type="password" id="password" name="password" required minlength="8" autocomplete="new-password">
+    <div class="hint">At least 8 characters.</div>
     <label for="repeat">Repeat password</label>
     <input type="password" id="repeat" name="repeat" required minlength="8" autocomplete="new-password">
     <div class="actions"><button>Add user</button></div>

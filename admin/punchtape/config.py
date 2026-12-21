@@ -20,10 +20,10 @@ FOCAS_TOKEN_FILE = os.path.join(CONFIG_DIR, "focas-token")
 lock = threading.RLock()
 
 PROTOCOLS = {
-    "smb": "Network share (SMB): machine maps a drive on the Pi",
-    "ftp": "FTP: machine connects to the Pi's FTP server",
-    "serial": "RS-232 serial DNC: Pi sends/receives over a serial line",
-    "focas": "FOCAS: Pi reads/writes programs in CNC memory over Ethernet",
+    "smb": "Network share (SMB): machine maps a drive on the server",
+    "ftp": "FTP: machine connects to the server's FTP server",
+    "serial": "RS-232 serial DNC: server sends/receives over a serial line",
+    "focas": "FOCAS: server reads/writes programs in CNC memory over Ethernet",
 }
 
 MACHINE_TYPES = {
@@ -45,7 +45,7 @@ MACHINE_TYPES = {
 # punching "(SEND name)"; anything else it punches is saved to <machine>/received/.
 SERIAL_DEFAULTS = {
     "enabled": True,         # listen on the port
-    "transport": "usb",      # usb: adapter on the Pi; tcp: serial device server on the CNC network
+    "transport": "usb",      # usb: adapter on the server; tcp: serial device server on the CNC network
     "device": "",            # /dev/serial/by-id/... (usb)
     "tcp_port": 4001,        # raw TCP port of the device server (tcp)
     "baud": 9600,
@@ -91,6 +91,11 @@ STATUS_DEFAULTS = {
 }
 
 RECYCLE_DEFAULTS = {"retention_days": 60}
+
+# Settings -> Updates. host/auto-update.py reads these from site.json. "notify": show new
+# releases on the admin page; "auto": also install them at this hour (server's local time).
+UPDATE_MODES = ("off", "notify", "auto")
+UPDATE_DEFAULTS = {"mode": "notify", "hour": 3}
 
 # --- companion apps ---------------------------------------------------------
 # Another application on the same Pi (a machine monitor, say) that office PCs must reach.
@@ -183,7 +188,7 @@ HOTSPOT_SUBNET = "10.42.0.0/24"
 
 
 def office_hostname():
-    """OFFICE_HOSTNAME from .env: the name office PCs use for the Pi ("" if not set)."""
+    """OFFICE_HOSTNAME from .env: the name office PCs use for the server ("" if not set)."""
     return os.environ.get("OFFICE_HOSTNAME", "").strip()
 
 
@@ -193,7 +198,7 @@ OFFICE_SERVER_NAME = "CNC-FILES"
 def office_server_name():
     """The office file server's Windows (NetBIOS) name. Office users log in as
     CNC-FILES\\user, which keeps a domain PC from sending its domain login (DOMAIN\\user)
-    instead. Fixed, so the login is the same on every install whatever the Pi is called."""
+    instead. Fixed, so the login is the same on every install whatever the server is called."""
     return OFFICE_SERVER_NAME
 
 
@@ -226,6 +231,7 @@ def default_site(office_subnet, office_if="eth0", cnc_if="eth1"):
         "status_poll": dict(STATUS_DEFAULTS),
         "recycle": dict(RECYCLE_DEFAULTS),
         "alerts": dict(ALERT_DEFAULTS),
+        "updates": dict(UPDATE_DEFAULTS),
         "appearance": {},
     }
 
@@ -247,6 +253,7 @@ def load():
     site["status_poll"] = {**STATUS_DEFAULTS, **site.get("status_poll", {})}
     site["recycle"] = {**RECYCLE_DEFAULTS, **site.get("recycle", {})}  # configs from before these settings
     site["alerts"] = {**ALERT_DEFAULTS, **site.get("alerts", {})}
+    site["updates"] = {**UPDATE_DEFAULTS, **site.get("updates", {})}
     from . import appearance
     site["appearance"] = appearance.normalize(site.get("appearance"))
     return site
@@ -449,7 +456,7 @@ def validate(site):
             if ip not in cnc_net or ip in (cnc_net.network_address, cnc_net.broadcast_address):
                 raise ValueError(f"{label}: {ip} is not a usable address in the CNC network {cnc_net}")
             if ip == cnc_iface.ip:
-                raise ValueError(f"{label}: {ip} is the Pi's own CNC address")
+                raise ValueError(f"{label}: {ip} is the server's own CNC address")
             # A multi-port device server (e.g. Moxa NPort W2250A) is one IP with a TCP port per
             # serial port, each its own machine. Any other machine owns its IP.
             tcp_port = m["serial"]["tcp_port"] if proto == "serial" else None
@@ -469,6 +476,12 @@ def validate(site):
 
         if proto in ("smb", "ftp") and not PASSWORD_RE.fullmatch(m["password"]):
             raise ValueError(f"{label}: password must be 1-14 letters, digits or symbols (no spaces or accents)")
+
+    u = site.setdefault("updates", dict(UPDATE_DEFAULTS))
+    if u.get("mode") not in UPDATE_MODES:
+        raise ValueError("Updates: choose off, tell me, or install automatically")
+    if not isinstance(u.get("hour"), int) or isinstance(u.get("hour"), bool) or not 0 <= u["hour"] <= 23:
+        raise ValueError("Updates: the hour must be 0 to 23")
 
     days = site.get("recycle", {}).get("retention_days")
     if not isinstance(days, int) or isinstance(days, bool) or not 0 <= days <= 3650:

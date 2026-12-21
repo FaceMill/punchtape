@@ -4,9 +4,9 @@
   <tr{% if e.level == 'error' %} style="color:var(--bad)"{% endif %}>
     <td style="white-space:nowrap">{{ e.ts }}</td>
     {% if show_machine %}<td>{{ e.machine_name or "" }}</td>{% endif %}
-    <td>{{ e.message }}</td>
+    <td>{% if e.level == 'error' %}<span class="pill bad">error</span> {% endif %}{{ e.message }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="3" class="muted">No events yet</td></tr>
+  <tr><td colspan="3" class="muted">Nothing yet. Requests, sends and received programs are listed here.</td></tr>
   {% endfor %}
 </table>

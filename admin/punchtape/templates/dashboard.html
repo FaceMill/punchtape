@@ -11,17 +11,18 @@
     <tr><td style="width:110px"><span class="pill {{ 'bad' if i.level == 'critical' else 'warn' }}">{{ i.level }}</span></td><td>{{ i.message }}</td></tr>
     {% endfor %}
   </table>
+  <p class="hint"><a href="{{ url_for('web.help_page', _anchor='status') }}">What to do about these warnings</a></p>
   {% else %}
   <p><span class="pill ok">all checks OK</span></p>
   {% endif %}
   <p class="hint">
-    {% if host %}Pi {{ host.soc_temperature if host.soc_temperature is not none else '?' }} °C
+    {% if host %}Server {{ host.soc_temperature if host.soc_temperature is not none else '?' }} °C
       {% if host.ssd and host.ssd.percentage_used is not none %}· SSD wear {{ host.ssd.percentage_used }}%{% endif %}
       {% if host.ntp_synchronized is not none %}· clock {{ 'synchronised' if host.ntp_synchronized else 'NOT synchronised' }}{% endif %}
       {% if host.ups and host.ups.configured %}· UPS {{ host.ups.status }}{% endif %}
       · checked {{ host.time | timestamp }}{% else %}No host health report yet.{% endif %}
     {% if backup and backup.result == 'ok' %}· last backup {{ backup.time | timestamp }}{% endif %}
-    · <a href="{{ url_for('web.settings') }}">alert emails</a>
+    · <a href="{{ url_for('web.settings') }}">email me about problems</a>
   </p>
 </div>
 
@@ -42,16 +43,17 @@
         {% if m.ip %}
           {% if ms.get('reachable') %}<span class="pill ok">reachable</span>
           {% else %}<span class="pill bad">no reply</span>{% endif %}
-          {% if ms.get('stale') %}<div class="muted" title="The status poll has not run recently">not checked lately</div>{% endif %}
+          {% if ms.get('stale') %}<div class="muted">not checked lately</div>{% endif %}
         {% elif adapters[m.name] %}<span class="pill ok">adapter present</span>
         {% else %}<span class="pill bad">adapter missing</span>{% endif %}
       </td>
       <td>
         {% if proto == 'serial' %}
           {% set st = serial_status[m.name] %}
-          <span class="pill {{ 'bad' if st.state == 'error' else ('idle' if st.state in ('idle', 'disabled', 'stopped') else 'ok') }}"
-                title="{{ st.detail }}">{{ 'listening' if st.state == 'idle' else st.state }}</span>
-          {% if st.state in ('sending', 'waiting') and st.file %}<div class="muted mono">{{ st.file }}</div>{% endif %}
+          {% set lab = serial_states.get(st.state, (st.state, 'idle')) %}
+          <span class="pill {{ lab[1] }}">{{ lab[0] }}</span>
+          {% if st.state in ('sending', 'waiting') and st.file %}<div class="muted mono">{{ st.file }}</div>
+          {% elif st.state == 'error' and st.detail %}<div class="muted">{{ st.detail }}</div>{% endif %}
         {% elif proto == 'focas' or polls_focas(m) %}
           {% set f = ms.get('focas') %}
           {% if f %}
@@ -62,7 +64,7 @@
             {% elif f.alarm %}<div class="muted">alarm</div>{% endif %}
             {% if proto == 'ftp' and m.name in connected %}<div><span class="pill ok">FTP connected</span></div>{% endif %}
           {% elif ms.get('focas_error') %}
-            <span class="pill bad" title="{{ ms.focas_error }}">no status</span>
+            <span class="pill bad">no status</span><div class="muted">{{ ms.focas_error }}</div>
           {% elif m.name in connected %}<span class="pill ok">connected</span>
           {% else %}<span class="pill idle">idle</span>{% endif %}
         {% elif m.name in connected %}<span class="pill ok">connected</span>
@@ -70,13 +72,14 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5" class="muted">No machines yet. <a href="{{ url_for('web.machine_new') }}">Add one</a>.</td></tr>
+    <tr><td colspan="5" class="muted">No machines yet. <a href="{{ url_for('web.machine_new') }}">Add your first machine</a>.</td></tr>
     {% endfor %}
   </table>
   <p class="hint">"No reply" can also mean the machine (or serial device server) is switched off.
     "Connected" means the machine is logged in to its share or FTP folder right now.
     FOCAS controls, and FTP FANUCs with FOCAS status turned on, also show their run state, mode
-    and active program, refreshed by the status poll (Settings).</p>
+    and active program, refreshed by the background check (Settings &rarr; Machine status).
+    <a href="{{ url_for('web.help_page', _anchor='status') }}">What each state means</a></p>
 </div>
 
 {% if events %}
@@ -92,7 +95,7 @@
     <h2>Services</h2>
     <table>
       {% for name, state in containers.items() %}
-      <tr><td class="mono">{{ name }}</td>
+      <tr><td>{{ service_labels.get(name, name) }} <span class="mono muted">{{ name }}</span></td>
         <td>{% if state == 'running' %}<span class="pill ok">running</span>{% else %}<span class="pill bad">{{ state }}</span>{% endif %}</td></tr>
       {% endfor %}
     </table>
@@ -113,7 +116,7 @@
     <h2>Storage</h2>
     {% if disk %}
     <p><strong>{{ '%.1f' | format(disk.free / 1e9) }} GB free</strong> of {{ '%.1f' | format(disk.total / 1e9) }} GB</p>
-    {% else %}<p class="muted">/srv/cnc not found</p>{% endif %}
+    {% else %}<p class="muted">Program storage (/srv/cnc) not found: the server isn't set up correctly. Tell your administrator.</p>{% endif %}
   </div>
 </div>
 {% endblock %}

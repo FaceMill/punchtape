@@ -2,88 +2,213 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 <h1>Settings</h1>
+<p class="muted">Jump to: <a href="#updates">Updates</a> · <a href="#alerts">Alert emails</a> · <a href="#machine-status">Machine status</a>
+  · <a href="#recycle">Recycle bin</a> · <a href="#appearance">Appearance</a> · <a href="#hotspot">Setup hotspot</a></p>
 
-<div class="card">
-  <h2>Setup hotspot <span class="mono muted">{{ site.office.interface }}</span>
-    {% if site.office.hotspot %}<span class="pill warn">on</span>{% else %}<span class="pill idle">off</span>{% endif %}</h2>
-  <p class="muted">For setup and bench tests without an office network: the Pi's Wi-Fi becomes its own access point
-    and laptops that join it reach this page at <span class="mono">https://10.42.0.1:8443</span> and the office share at
-    <span class="mono">\\10.42.0.1\CNC</span>. Nothing is routed onwards: no internet, no route to the CNC network.</p>
-
-  {% set switching = pending and (pending.new.get('hotspot', False) != pending.old.get('hotspot', False)) %}
-  {% if switching and pending.new.hotspot %}
-  <div class="flash ok">
-    <strong>Switching to the hotspot.</strong> On your laptop, join the Wi-Fi network
-    <strong class="mono">{{ pending.new.hotspot_ssid }}</strong>, password <strong class="mono">{{ pending.new.hotspot_password }}</strong>,
-    open <span class="mono">https://10.42.0.1:8443</span>, log in and click <strong>Confirm</strong>.
-    {% if pending.seconds_left is not none %}Back to the previous Wi-Fi network in {{ pending.seconds_left }} s unless confirmed.{% endif %}
-  </div>
-  {% elif switching %}
-  <div class="flash ok">
-    <strong>Switching back to the office Wi-Fi network.</strong> Move your computer to it, open
-    <span class="mono">{{ office_url }}</span>, log in and click <strong>Confirm</strong>.
-    {% if pending.seconds_left is not none %}The hotspot comes back in {{ pending.seconds_left }} s unless confirmed.{% endif %}
-  </div>
+<div class="card" id="updates">
+  <h2>Updates
+    {% if update.running %}<span class="pill warn">updating</span>
+    {% elif update.available %}<span class="pill warn">{{ update.latest }} available</span>
+    {% elif update.installed and update.on_release %}<span class="pill ok">up to date</span>{% endif %}</h2>
+  {% if not update.installed %}
+  <p>The updater isn't set up on this server yet. It comes with version v0.16; on a server that was
+    updated from an older version, run this once on the server (in the PunchTape folder, usually
+    <span class="mono">/opt/punchtape</span>):</p>
+  <pre class="mono">sudo ./host/install-units.sh</pre>
+  <p class="muted">Then reload this page. Until then, update on the server with <span class="mono">sudo ./host/update.sh</span>.</p>
+  {% else %}
+  <table style="max-width:560px">
+    <tr><th>This server runs</th><td><strong>{{ update.current }}</strong> <span class="muted mono">{{ update.commit }}</span></td></tr>
+    <tr><th>Newest version</th><td>{{ update.latest or '–' }}</td></tr>
+    <tr><th>Last checked</th><td>{{ update.checked_at | timestamp if update.checked_at else 'never' }}
+      {% if update.stale %}<span class="pill warn">the updater hasn't run for hours</span>{% endif %}</td></tr>
+  </table>
+  {% if update.running %}
+  <div class="flash ok" id="update-progress"><strong>{{ update.message }}</strong> The services restart near the end,
+    so this page stops answering for a minute or two. It reloads by itself when the update is done.</div>
+  {% elif update.pending %}
+  <div class="flash ok" id="update-progress">Working on it&hellip; this page reloads by itself.</div>
+  {% elif update.message %}
+  <div class="flash {{ 'error' if update.level == 'error' else 'ok' }}">{{ update.message }}</div>
   {% endif %}
 
-  {% if site.office.hotspot %}
-  <table style="max-width:520px">
-    <tr><th>Wi-Fi network</th><td class="mono">{{ site.office.hotspot_ssid }}</td></tr>
-    <tr><th>Password</th><td class="mono">{{ site.office.hotspot_password }}</td></tr>
-    <tr><th>Admin page</th><td class="mono">https://10.42.0.1:8443</td></tr>
-    <tr><th>Office share</th><td class="mono">\\10.42.0.1\CNC</td></tr>
-  </table>
-  <form method="post" action="{{ url_for('web.settings_hotspot_off') }}"
-        data-msg="Switch the hotspot off? Laptops on it lose the connection; the Pi rejoins its previous Wi-Fi network."
+  {% if update.available and not update.running %}
+  <h3>What's new in {{ update.latest }}</h3>
+  <ul>{% for line in update.whats_new %}<li>{{ line }}</li>{% else %}<li class="muted">See the release notes on GitHub.</li>{% endfor %}</ul>
+  {% if update_busy %}
+  <p class="flash error">Wait to update: {{ update_busy | join('; ') }}. Updating restarts the services and would cut this off.</p>
+  {% endif %}
+  <form method="post" action="{{ url_for('web.settings_updates_install') }}" class="actions"
+        data-msg="Update to {{ update.latest }} now? The services restart for about a minute. Machines loading a program over the network at that moment are cut off. Settings, users and programs are kept."
         onsubmit="return confirm(this.dataset.msg)">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label for="hs_subnets">Office subnets allowed on the office network</label>
-    <textarea id="hs_subnets" name="allowed_subnets">{{ site.office.allowed_subnets | reject('equalto', hotspot_subnet) | join('\n') }}</textarea>
-    <div class="hint">Only these subnets can reach the shares and web pages once the Pi is back on the office network. One per line, e.g. 10.10.0.0/16.</div>
-    <ul class="hint">
-      <li>Laptops on the hotspot lose the connection at once.</li>
-      <li>The Pi rejoins the Wi-Fi network it was on before the hotspot (password kept). It must be in range.</li>
-      <li>Then open <span class="mono">{{ office_url }}</span> from the office network and click <strong>Confirm</strong>
-        within {{ hotspot_confirm // 60 }} minutes. If you don't (e.g. the Pi couldn't rejoin), the hotspot comes back by itself.</li>
-    </ul>
-    <div class="actions"><button {{ 'disabled' if pending }}>Switch off, back to the office Wi-Fi</button></div>
+    <input type="hidden" name="version" value="{{ update.latest }}">
+    <button {{ 'disabled' if update_busy }}>Update to {{ update.latest }} now</button>
   </form>
-  {% elif office_device and office_device != 'wifi' %}
-  <p class="hint">Not available: the office port <span class="mono">{{ site.office.interface }}</span> is
-    {{ office_device }}, not Wi-Fi. The hotspot needs the Pi's Wi-Fi as the office port
-    (<span class="mono">OFFICE_IF=wlan0</span> in <span class="mono">.env</span>, then run the installer again).</p>
-  {% else %}
-  <form method="post" action="{{ url_for('web.settings_hotspot_on') }}"
-        data-msg="Switch the hotspot on? The Pi leaves its current Wi-Fi network and this page stops responding here."
-        onsubmit="return confirm(this.dataset.msg)">
+  {% elif update.installed and not update.on_release %}
+  <p class="muted">This server follows <span class="mono">{{ update.current }}</span> instead of a release, so it isn't
+    updated from here. To switch to the newest release, pick it below.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('web.settings_updates_check') }}" class="actions" style="margin-top:6px">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="actions" style="margin-top:0">
-      <div><div class="hint">Wi-Fi network name</div>
-        <input type="text" name="ssid" value="{{ hotspot_ssid }}" maxlength="32" style="width:220px"></div>
-      <div><div class="hint">Password {{ '(saved; leave blank to keep)' if site.office.hotspot_password else '(blank: a new one is made)' }}</div>
-        <input type="text" name="password" autocomplete="off" minlength="8" maxlength="63" style="width:220px"></div>
-    </div>
-    <p><strong>Before you switch it on:</strong></p>
-    <ul>
-      <li><strong>The Pi leaves its current Wi-Fi network.</strong> This page, SSH, Raspberry Pi Connect and the office
-        share stop working from the office network until the hotspot is off. Only devices on the hotspot reach the Pi.</li>
-      <li><strong>No internet while it's on:</strong> no updates, no alert emails, and the clock isn't synchronised.</li>
-      <li>The CNC network keeps working: machines can still read and save files.</li>
-      <li>After switching, join the hotspot, open <span class="mono">https://10.42.0.1:8443</span> and click
-        <strong>Confirm</strong> within {{ hotspot_confirm // 60 }} minutes. If you don't, the Pi goes back to its
-        previous Wi-Fi network by itself.</li>
-      <li>If it doesn't start, the Wi-Fi country is probably not set (<span class="mono">sudo raspi-config</span> &rarr;
-        Localisation Options &rarr; WLAN Country). The Pi goes back to its previous Wi-Fi network.</li>
-      <li>Anyone with the password can reach the login page and the office share: share it only with the people setting up.
-        Switch the hotspot off before the Pi goes into service; it is a Wi-Fi network your IT department hasn't approved.</li>
-    </ul>
-    <label><input type="checkbox" name="understood" required> I've read this; the Pi may be out of reach until I join the hotspot</label>
-    <div class="actions"><button class="danger" {{ 'disabled' if pending }}>Switch the hotspot on</button></div>
+    <button class="secondary" {{ 'disabled' if update.running or update.pending }}>Check now</button>
   </form>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('web.settings_updates') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h3>When a new version is out</h3>
+    {% set u = site.updates %}
+    <label><input type="radio" name="mode" value="notify" {{ 'checked' if u.mode == 'notify' }}>
+      Tell me on this site, and I'll choose when to update <span class="muted">(recommended)</span></label>
+    <label><input type="radio" name="mode" value="auto" {{ 'checked' if u.mode == 'auto' }}>
+      Install it automatically between
+      <select name="hour" style="width:auto" aria-label="Hour to install updates">
+        {% for h in range(24) %}<option value="{{ h }}" {{ 'selected' if u.hour == h }}>{{ '%02d' | format(h) }}:00</option>{% endfor %}
+      </select> and the end of that hour</label>
+    <label><input type="radio" name="mode" value="off" {{ 'checked' if u.mode == 'off' }}>
+      Don't tell me</label>
+    <div class="actions"><button>Save</button></div>
+    <div class="hint">Pick an hour when the shop is closed; the time is the server's clock. An update never starts while a
+      serial machine is sending or receiving, a machine has a file open on its share, or an FTP transfer is running;
+      it tries again 15 minutes later. Settings, users, passwords and programs are always kept.</div>
+  </form>
+
+  {% if update.installed %}
+  {% if update.releases %}
+  <details>
+    <summary>Install a different version (go back after a bad update)</summary>
+    <form method="post" action="{{ url_for('web.settings_updates_install') }}" class="actions"
+          onsubmit="return confirm('Install ' + this.version.value + ' now? The services restart for about a minute.')">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <select name="version" style="width:auto" aria-label="Version">
+        {% for v in update.releases %}<option {{ 'selected' if v == update.current }}>{{ v }}</option>{% endfor %}
+      </select>
+      <button class="secondary" {{ 'disabled' if update_busy or update.running }}>Install this version</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if update.log %}
+  <details {{ 'open' if update.last and update.last.ok == false }}>
+    <summary>Log of the last update{% if update.last %} ({{ update.last.from }} &rarr; {{ update.last.to }},
+      {{ 'running' if update.last.ok is none else ('OK' if update.last.ok else 'failed') }}){% endif %}</summary>
+    <pre class="mono" style="max-height:320px;overflow:auto;white-space:pre-wrap">{{ update.log | join('\n') }}</pre>
+  </details>
+  {% endif %}
   {% endif %}
 </div>
+{% if update.running or update.pending %}
+<script>
+(function () {
+  const url = {{ url_for('web.settings_updates_status') | tojson }};
+  function poll() {
+    fetch(url, {cache: "no-store"}).then(r => r.ok ? r.json() : null).then(s => {
+      if (s && !s.running && !s.pending) { location.reload(); return; }
+      setTimeout(poll, 4000);
+    }).catch(() => setTimeout(poll, 4000));   // services restarting: keep trying
+  }
+  setTimeout(poll, 4000);
+})();
+</script>
+{% endif %}
 
-<div class="card">
+<div class="card" id="alerts">
+  <h2>Alert emails</h2>
+  <p class="muted">Every 5 minutes the server checks services, disk space, backups, serial ports and the server itself
+    (temperature, power, SSD wear, clock, UPS). New and resolved problems are listed on the Status page and,
+    if turned on here, emailed. Critical problems are re-sent once a day until fixed.</p>
+  {% set a = site.alerts %}
+  <form method="post" action="{{ url_for('web.settings_alerts') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label><input type="checkbox" name="enabled" {{ 'checked' if a.enabled }}> Send alert emails</label>
+    <div class="actions" style="margin-top:0">
+      <div><div class="hint">SMTP server</div><input type="text" name="smtp_host" value="{{ a.smtp_host }}" placeholder="smtp.example.com" style="width:240px"></div>
+      <div><div class="hint">Port</div><input type="text" name="smtp_port" value="{{ a.smtp_port }}" style="width:70px"></div>
+      <div><div class="hint">Security</div>
+        <select name="security" style="width:auto">
+          {% for v, label in [('starttls', 'STARTTLS'), ('ssl', 'SSL/TLS'), ('none', 'None (internal relay)')] %}
+          <option value="{{ v }}" {{ 'selected' if a.security == v }}>{{ label }}</option>
+          {% endfor %}
+        </select></div>
+    </div>
+    <div class="actions" style="margin-top:0">
+      <div><div class="hint">User name (optional)</div><input type="text" name="username" value="{{ a.username }}" autocomplete="off" style="width:200px"></div>
+      <div><div class="hint">Password {{ '(saved; leave blank to keep)' if a.password else '(optional)' }}</div>
+        <input type="password" name="password" autocomplete="new-password" style="width:200px"></div>
+      {% if a.password %}<label style="margin-top:22px"><input type="checkbox" name="clear_password"> clear saved password</label>{% endif %}
+    </div>
+    <label for="sender">From address</label>
+    <input type="text" id="sender" name="sender" value="{{ a.sender }}" placeholder="cnc-files@example.com">
+    <label for="recipients">Send to</label>
+    <input type="text" id="recipients" name="recipients" value="{{ a.recipients | join(', ') }}" placeholder="maintenance@example.com, you@example.com">
+    <div class="hint">Separate several addresses with commas.</div>
+    <div class="actions"><button>Save</button></div>
+  </form>
+  <form method="post" action="{{ url_for('web.settings_alerts_test') }}" class="actions" style="margin-top:0">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="secondary">Send a test email</button>
+  </form>
+</div>
+
+<div class="card" id="machine-status">
+  <h2>Machine status</h2>
+  <p class="muted">The Status page shows whether each machine answers, and for FANUC controls on
+    FOCAS also the run state, mode and active program. A background check keeps this up to date
+    so pages open without waiting for the machines.</p>
+  <form method="post" action="{{ url_for('web.settings_status_poll') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label><input type="checkbox" name="enabled" {{ 'checked' if site.status_poll.enabled }}>
+      Check machines in the background</label>
+    <div class="actions" style="margin-top:10px">
+      <label for="interval">Every</label>
+      <input type="text" id="interval" name="interval" value="{{ site.status_poll.interval }}"
+             inputmode="numeric" style="max-width:80px"> seconds
+      <label for="focas_interval" style="margin-left:14px">FOCAS controls every</label>
+      <input type="text" id="focas_interval" name="focas_interval" value="{{ site.status_poll.focas_interval }}"
+             inputmode="numeric" style="max-width:80px"> seconds
+      <button>Save</button>
+    </div>
+    <div class="hint">A FANUC allows only a few FOCAS connections at once, and the limit belongs to
+      the control, so asking it more often leaves less room for sending and reading programs &mdash;
+      and for any monitoring software you run beside PunchTape. 60 seconds or more is a good
+      starting point; a single control can be left out on its machine page. A transfer always wins:
+      the check is skipped while one is running, never queued behind it.</div>
+  </form>
+</div>
+
+<div class="card" id="recycle">
+  <h2>Recycle bin</h2>
+  <p class="muted">Files deleted from the office share, a machine's share, or this admin site are moved to hidden
+    <span class="mono">.recycle</span> folders (one for the office share and one per machine) instead of being deleted.</p>
+  <p class="muted"><strong>To get a file back:</strong> on an office PC, open the CNC folder, turn on
+    <em>View &rarr; Show &rarr; Hidden items</em>, open the machine's <span class="mono">.recycle</span> folder and copy the file back.</p>
+  <table style="max-width:520px">
+    <tr><th>Files in recycle folders</th><td>{{ '{:,}'.format(recycle_stats.files) }}</td></tr>
+    <tr><th>Space used</th><td>{{ '%.1f' | format(recycle_stats.bytes / 1e6) }} MB</td></tr>
+    <tr><th>Oldest</th><td>{% if recycle_stats.oldest_days is not none %}{{ recycle_stats.oldest_days | round(0) | int }} day(s) ago{% else %}&ndash;{% endif %}</td></tr>
+  </table>
+
+  <form method="post" action="{{ url_for('web.settings_recycle') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="retention_days">Empty automatically: delete files that have been in a recycle folder for more than</label>
+    <div class="actions" style="margin-top:0">
+      <input type="text" id="retention_days" name="retention_days" value="{{ site.recycle.retention_days }}"
+             inputmode="numeric" style="max-width:90px"> days
+      <button>Save</button>
+    </div>
+    <div class="hint">Checked every few hours. Counted from when each file was deleted. 0 = never empty automatically.</div>
+  </form>
+
+  <form method="post" action="{{ url_for('web.settings_recycle_empty') }}" class="actions"
+        data-msg="Permanently delete all {{ recycle_stats.files }} file(s) in the recycle folders? This can't be undone."
+        onsubmit="return confirm(this.dataset.msg)">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="danger" {{ 'disabled' if not recycle_stats.files }}>Empty recycle folders now</button>
+  </form>
+</div>
+
+<div class="card" id="appearance">
   <h2>Appearance</h2>
   {% set a = site.appearance %}
   <form method="post" action="{{ url_for('web.settings_appearance') }}">
@@ -128,95 +253,84 @@
     A wide logo about 300×80 pixels with a transparent background works best.</div>
 </div>
 
-<div class="card">
-  <h2>Machine status</h2>
-  <p class="muted">The dashboard shows whether each machine answers, and for FANUC controls on
-    FOCAS also the run state, mode and active program. A background check keeps this up to date
-    so pages open without waiting for the machines.</p>
-  <form method="post" action="{{ url_for('web.settings_status_poll') }}">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label><input type="checkbox" name="enabled" {{ 'checked' if site.status_poll.enabled }}>
-      Check machines in the background</label>
-    <div class="actions" style="margin-top:10px">
-      <label for="interval">Every</label>
-      <input type="text" id="interval" name="interval" value="{{ site.status_poll.interval }}"
-             inputmode="numeric" style="max-width:80px"> seconds
-      <label for="focas_interval" style="margin-left:14px">FOCAS controls every</label>
-      <input type="text" id="focas_interval" name="focas_interval" value="{{ site.status_poll.focas_interval }}"
-             inputmode="numeric" style="max-width:80px"> seconds
-      <button>Save</button>
-    </div>
-    <div class="hint">A FANUC allows only a few FOCAS connections at once, and the limit belongs to
-      the control, so asking it more often leaves less room for sending and reading programs &mdash;
-      and for any monitoring software you run beside PunchTape. 60 seconds or more is a good
-      starting point; a single control can be left out on its machine page. A transfer always wins:
-      the check is skipped while one is running, never queued behind it.</div>
-  </form>
-</div>
+<div class="card" id="hotspot">
+  <h2>Setup hotspot <span class="mono muted">{{ site.office.interface }}</span>
+    {% if site.office.hotspot %}<span class="pill warn">on</span>{% else %}<span class="pill idle">off</span>{% endif %}</h2>
+  <p class="muted">For setup and bench tests without an office network: the server's Wi-Fi becomes its own access point
+    and laptops that join it reach this page at <span class="mono">https://10.42.0.1:8443</span> and the office share at
+    <span class="mono">\\10.42.0.1\CNC</span>. Nothing is routed onwards: no internet, no route to the CNC network.</p>
 
-<div class="card">
-  <h2>Recycle bin</h2>
-  <p class="muted">Files deleted from the office share, a machine's share, or this admin site are moved to hidden
-    <span class="mono">.recycle</span> folders (one for the office share and one per machine) instead of being deleted.</p>
+  {% set switching = pending and (pending.new.get('hotspot', False) != pending.old.get('hotspot', False)) %}
+  {% if switching and pending.new.hotspot %}
+  <div class="flash ok">
+    <strong>Switching to the hotspot.</strong> On your laptop, join the Wi-Fi network
+    <strong class="mono">{{ pending.new.hotspot_ssid }}</strong>, password <strong class="mono">{{ pending.new.hotspot_password }}</strong>,
+    open <span class="mono">https://10.42.0.1:8443</span>, log in and click <strong>Confirm</strong>.
+    {% if pending.seconds_left is not none %}Back to the previous Wi-Fi network in {{ pending.seconds_left }} s unless confirmed.{% endif %}
+  </div>
+  {% elif switching %}
+  <div class="flash ok">
+    <strong>Switching back to the office Wi-Fi network.</strong> Move your computer to it, open
+    <span class="mono">{{ office_url }}</span>, log in and click <strong>Confirm</strong>.
+    {% if pending.seconds_left is not none %}The hotspot comes back in {{ pending.seconds_left }} s unless confirmed.{% endif %}
+  </div>
+  {% endif %}
+
+  {% if site.office.hotspot %}
   <table style="max-width:520px">
-    <tr><th>Files in recycle folders</th><td>{{ '{:,}'.format(recycle_stats.files) }}</td></tr>
-    <tr><th>Space used</th><td>{{ '%.1f' | format(recycle_stats.bytes / 1e6) }} MB</td></tr>
-    <tr><th>Oldest</th><td>{% if recycle_stats.oldest_days is not none %}{{ recycle_stats.oldest_days | round(0) | int }} day(s) ago{% else %}&ndash;{% endif %}</td></tr>
+    <tr><th>Wi-Fi network</th><td class="mono">{{ site.office.hotspot_ssid }}</td></tr>
+    <tr><th>Password</th><td class="mono">{{ site.office.hotspot_password }}</td></tr>
+    <tr><th>Admin page</th><td class="mono">https://10.42.0.1:8443</td></tr>
+    <tr><th>Office share</th><td class="mono">\\10.42.0.1\CNC</td></tr>
   </table>
-
-  <form method="post" action="{{ url_for('web.settings_recycle') }}">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label for="retention_days">Empty automatically: delete files that have been in a recycle folder for more than</label>
-    <div class="actions" style="margin-top:0">
-      <input type="text" id="retention_days" name="retention_days" value="{{ site.recycle.retention_days }}"
-             inputmode="numeric" style="max-width:90px"> days
-      <button>Save</button>
-    </div>
-    <div class="hint">Checked every few hours. Counted from when each file was deleted. 0 = never empty automatically.</div>
-  </form>
-
-  <form method="post" action="{{ url_for('web.settings_recycle_empty') }}" class="actions"
-        data-msg="Permanently delete all {{ recycle_stats.files }} file(s) in the recycle folders? This can't be undone."
+  <form method="post" action="{{ url_for('web.settings_hotspot_off') }}"
+        data-msg="Switch the hotspot off? Laptops on it lose the connection; the server rejoins its previous Wi-Fi network."
         onsubmit="return confirm(this.dataset.msg)">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="danger" {{ 'disabled' if not recycle_stats.files }}>Empty recycle folders now</button>
+    <label for="hs_subnets">Office subnets allowed on the office network</label>
+    <textarea id="hs_subnets" name="allowed_subnets">{{ site.office.allowed_subnets | reject('equalto', hotspot_subnet) | join('\n') }}</textarea>
+    <div class="hint">Only these subnets can reach the shares and web pages once the server is back on the office network. One per line, e.g. 10.10.0.0/16.</div>
+    <ul class="hint">
+      <li>Laptops on the hotspot lose the connection at once.</li>
+      <li>The server rejoins the Wi-Fi network it was on before the hotspot (password kept). It must be in range.</li>
+      <li>Then open <span class="mono">{{ office_url }}</span> from the office network and click <strong>Confirm</strong>
+        within {{ hotspot_confirm // 60 }} minutes. If you don't (e.g. the server couldn't rejoin), the hotspot comes back by itself.</li>
+    </ul>
+    <div class="actions"><button {{ 'disabled' if pending }}>Switch off, back to the office Wi-Fi</button></div>
   </form>
-</div>
-<div class="card">
-  <h2>Alert emails</h2>
-  <p class="muted">Every 5 minutes the server checks services, disk space, backups, serial ports and the Pi itself
-    (temperature, power, SSD wear, clock, UPS). New and resolved problems are listed on the Status page and,
-    if turned on here, emailed. Critical problems are re-sent once a day until fixed.</p>
-  {% set a = site.alerts %}
-  <form method="post" action="{{ url_for('web.settings_alerts') }}">
+  {% elif office_device and office_device != 'wifi' %}
+  <p class="hint">Not available: the office port <span class="mono">{{ site.office.interface }}</span> is
+    {{ office_device }}, not Wi-Fi. The hotspot needs the server's Wi-Fi as the office port
+    (<span class="mono">OFFICE_IF=wlan0</span> in <span class="mono">.env</span>, then run the installer again).</p>
+  {% else %}
+  <form method="post" action="{{ url_for('web.settings_hotspot_on') }}"
+        data-msg="Switch the hotspot on? The server leaves its current Wi-Fi network and this page stops responding here."
+        onsubmit="return confirm(this.dataset.msg)">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label><input type="checkbox" name="enabled" {{ 'checked' if a.enabled }}> Send alert emails</label>
     <div class="actions" style="margin-top:0">
-      <div><div class="hint">SMTP server</div><input type="text" name="smtp_host" value="{{ a.smtp_host }}" placeholder="smtp.example.com" style="width:240px"></div>
-      <div><div class="hint">Port</div><input type="text" name="smtp_port" value="{{ a.smtp_port }}" style="width:70px"></div>
-      <div><div class="hint">Security</div>
-        <select name="security" style="width:auto">
-          {% for v, label in [('starttls', 'STARTTLS'), ('ssl', 'SSL/TLS'), ('none', 'None (internal relay)')] %}
-          <option value="{{ v }}" {{ 'selected' if a.security == v }}>{{ label }}</option>
-          {% endfor %}
-        </select></div>
+      <div><div class="hint">Wi-Fi network name</div>
+        <input type="text" name="ssid" value="{{ hotspot_ssid }}" maxlength="32" style="width:220px"></div>
+      <div><div class="hint">Password {{ '(saved; leave blank to keep)' if site.office.hotspot_password else '(blank: a new one is made)' }}</div>
+        <input type="text" name="password" autocomplete="off" minlength="8" maxlength="63" style="width:220px"></div>
     </div>
-    <div class="actions" style="margin-top:0">
-      <div><div class="hint">User name (optional)</div><input type="text" name="username" value="{{ a.username }}" autocomplete="off" style="width:200px"></div>
-      <div><div class="hint">Password {{ '(saved; leave blank to keep)' if a.password else '(optional)' }}</div>
-        <input type="password" name="password" autocomplete="new-password" style="width:200px"></div>
-      {% if a.password %}<label style="margin-top:22px"><input type="checkbox" name="clear_password"> clear saved password</label>{% endif %}
-    </div>
-    <label for="sender">From address</label>
-    <input type="text" id="sender" name="sender" value="{{ a.sender }}" placeholder="cnc-files@example.com">
-    <label for="recipients">Send to</label>
-    <input type="text" id="recipients" name="recipients" value="{{ a.recipients | join(', ') }}" placeholder="maintenance@example.com, you@example.com">
-    <div class="hint">Separate several addresses with commas.</div>
-    <div class="actions"><button>Save</button></div>
+    <p><strong>Before you switch it on:</strong></p>
+    <ul>
+      <li><strong>The server leaves its current Wi-Fi network.</strong> This page, SSH, Raspberry Pi Connect and the office
+        share stop working from the office network until the hotspot is off. Only devices on the hotspot reach the server.</li>
+      <li><strong>No internet while it's on:</strong> no updates, no alert emails, and the clock isn't synchronised.</li>
+      <li>The CNC network keeps working: machines can still read and save files.</li>
+      <li>After switching, join the hotspot, open <span class="mono">https://10.42.0.1:8443</span> and click
+        <strong>Confirm</strong> within {{ hotspot_confirm // 60 }} minutes. If you don't, the server goes back to its
+        previous Wi-Fi network by itself.</li>
+      <li>If it doesn't start, the Wi-Fi country is probably not set (on a Raspberry Pi: <span class="mono">sudo raspi-config</span> &rarr;
+        Localisation Options &rarr; WLAN Country). The server goes back to its previous Wi-Fi network.</li>
+      <li>Anyone with the password can reach the login page and the office share: share it only with the people setting up.
+        Switch the hotspot off before the server goes into service; it is a Wi-Fi network your IT department hasn't approved.</li>
+    </ul>
+    <label><input type="checkbox" name="understood" required> I've read this; the server may be out of reach until I join the hotspot</label>
+    <div class="actions"><button class="danger" {{ 'disabled' if pending }}>Switch the hotspot on</button></div>
   </form>
-  <form method="post" action="{{ url_for('web.settings_alerts_test') }}" class="actions" style="margin-top:0">
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <button class="secondary">Send a test email</button>
-  </form>
+  {% endif %}
 </div>
+
 {% endblock %}

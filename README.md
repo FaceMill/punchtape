@@ -156,9 +156,9 @@ to the server below.*
 | **Office users** | Logins for the office SMB3 share (`\\<pi>\CNC`); users log in as `CNC-FILES\<user>`. Passwords are stored only as hashes. |
 | **Network** | Office side: DHCP or static, allowed office subnets (firewall). Changes **roll back automatically after 2 minutes** unless confirmed, so a mistake can't lock you out. CNC side: the Pi's address and every machine's IP. SMB workgroup. |
 | **Logs** | DNC activity (requests, sends, receives, port errors) and the last lines of every service's log. |
-| **Settings** | **Appearance**: colour theme (Blue, Slate, Forest, Safety orange, Dark, High contrast), optional accent colour, optional logo (PNG/JPEG, shown in the header, login page and printed setup sheets). **Recycle bin**: totals, **automatic emptying** of files deleted more than N days ago (default **60**, 0 = off), **Empty now**. **Alert emails**: SMTP settings and a test button; new, resolved and daily-repeated critical problems are emailed. |
+| **Settings** | **Updates**: the version running and the newest release, *Check now*, *Update now*, automatic install at a chosen hour (never during a transfer), and *Install a different version* to go back. **Setup hotspot**: turn the office Wi-Fi into an access point for setup without an office network (rolls back unless confirmed). **Machine status**: how often machines and FOCAS controls are checked in the background. **Appearance**: colour theme (Blue, Slate, Forest, Safety orange, Dark, High contrast), optional accent colour, optional logo (PNG/JPEG, shown in the header, login page and printed setup sheets). **Recycle bin**: totals, **automatic emptying** of files deleted more than N days ago (default **60**, 0 = off), **Empty now**. **Alert emails**: SMTP settings and a test button; new, resolved and daily-repeated critical problems are emailed. |
 | **Account** | Change the admin password. Forgotten: `sudo ./host/reset-admin-password.sh` on the Pi. |
-| **Help** | Setup steps for every control type and for office PCs, filled in with this Pi's addresses; the Siemens PCU 50 Ghost backup (with whether it is ready); a troubleshooting table. |
+| **Help** | Everyday use first: loading and saving programs for each connection type (including `(SEND NEWEST)`), getting a deleted file back, office PCs, what the Status page means and what to do about each health warning, a troubleshooting table. Then, collapsed: adding a machine, setup steps for every control type filled in with this server's addresses, USB adapters and the Moxa NPort, administrator tasks (updates, backups, password), the Siemens PCU 50 Ghost backup. |
 
 ![The Network page: office side with DHCP or static addressing and allowed office subnets, applied with a 2-minute rollback, and the CNC side with the server's address and every machine's address](docs/img/network.png)
 
@@ -230,7 +230,8 @@ using its setup sheet ([docs/cnc-client-setup.md](docs/cnc-client-setup.md)).
 - **Office:** map `\\<pi-hostname>\CNC` with an office user, entered as `CNC-FILES\<user>`
   ([INSTALL step 10](docs/INSTALL.md#10-map-the-share-on-office-pcs)). Each machine has a folder;
   drop programs in, pick up what machines saved. Deleted files go to a hidden `.recycle` folder
-  and are removed for good after 60 days (adjustable on the Settings page).
+  and are removed for good after 60 days (adjustable on the Settings page). The admin page's
+  **Help** covers all of this for shop staff, with this server's own addresses.
 - **SMB / FTP machines:** load and save programs from the control's network device as usual.
 - **Serial machines:** punch a call program from the control:
   ```
@@ -241,7 +242,7 @@ using its setup sheet ([docs/cnc-client-setup.md](docs/cnc-client-setup.md)).
   ```
   (or `(SEND NEWEST)` for the file most recently saved to the machine's folder), then switch to
   DNC/Remote and press Cycle Start within the send delay. To save a
-  program to the Pi, just punch it out. Abort by resetting and calling again, or press
+  program to the server, just punch it out. Abort by resetting and calling again, or press
   *Cancel send* on the machine's page.
 - **FOCAS machines:** on the machine's page, *Send to CNC* (tick *replace* to overwrite an
   existing program — a copy is saved to `received/` first, and the old version is restored if the
@@ -252,6 +253,18 @@ using its setup sheet ([docs/cnc-client-setup.md](docs/cnc-client-setup.md)).
   sheet, enter the values on the control.
 
 ## Updating
+
+**From the admin page:** Settings → **Updates** shows the version running and the newest
+release, and a banner on every page says when one is out. *Update now* installs it;
+*Install it automatically* does so at an hour you choose. An update never starts while a
+serial machine is sending or receiving, a machine has a file open on its share, or an FTP
+transfer is running. *Install a different version* goes back. Behind it is
+`host/auto-update.py`, run by `punchtape-update.timer` (every 15 minutes) and
+`punchtape-update.path` (at once, when the page asks); it calls the same `update.sh` as below
+and shows its log on the page. A server updated from a version before v0.16 needs
+`sudo ./host/install-units.sh` once to install those units.
+
+**From the command line:**
 
 ```bash
 cd /opt/punchtape
@@ -400,6 +413,7 @@ At runtime the Pi also has `config/` (site configuration and secrets), `generate
 | Serial machine: nothing received / garbled | Logs → DNC activity; [docs/SERIAL-PORTS.md](docs/SERIAL-PORTS.md) troubleshooting table (cable, settings, alarms 086/087). |
 | FOCAS: "cannot connect (code -16)" | CNC IP/cable, FOCAS2 enabled on port 8193, `docker logs focas-bridge`. |
 | Locked out after a network change | Wait 2 minutes: unconfirmed changes revert automatically. |
+| Update from the admin page doesn't start, or "the updater isn't set up" | `sudo ./host/install-units.sh` once; then `systemctl status punchtape-update.path punchtape-update.timer` and `config/update.log`. |
 | Admin page down | `sudo docker compose ps` and `sudo docker compose logs punchtape-admin caddy` in `/opt/punchtape`. |
 | Firewall | `sudo nft list ruleset`. The rules are in `generated/nftables.conf`; never edit them by hand — they're regenerated from the admin page. |
 

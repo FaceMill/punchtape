@@ -1,13 +1,13 @@
 # Connecting the CNC machines
 
 The admin page shows a **printable setup sheet** for each machine, with its exact IP,
-share name, user name, and password (Machines → *machine* → Setup sheet). Take it to
-the machine. This page gives the general procedure.
+share name, user name, and password (Machines → *machine* → **Print setup sheet**). Take it
+to the machine. This page gives the general procedure.
 
 > Setting numbers and menu paths are from general Haas/Siemens documentation.
 > **Verify against the manual for your control and software version.**
 
-Defaults: server (Pi) `192.168.50.1`, mask `255.255.255.0`, no gateway (Haas Classic:
+Defaults: server `192.168.50.1`, mask `255.255.255.0`, no gateway (Haas Classic:
 gateway `192.168.50.1`), workgroup `WORKGROUP`. Always connect **by IP**, not by name.
 
 ## Haas Classic control
@@ -20,7 +20,7 @@ Networking settings on the SETNG page (around settings 900–916):
 | Obtain Address Automatically    | OFF                                 |
 | IP Address                      | from the setup sheet (e.g. 192.168.50.11) |
 | Subnet Mask                     | 255.255.255.0                       |
-| Default Gateway                 | `192.168.50.1` (the Pi): required, the Haas doesn't connect without it |
+| Default Gateway                 | `192.168.50.1` (the server): required, the Haas doesn't connect without it |
 | DNS Server                      | blank, or `192.168.50.1` if the control refuses blank |
 | Domain / Workgroup              | `WORKGROUP`                         |
 | Remote Server Name              | `192.168.50.1`: the address, not a name |
@@ -28,7 +28,8 @@ Networking settings on the SETNG page (around settings 900–916):
 | User Name / Password            | from the setup sheet                |
 
 The Haas keyboard has capitals only: type the share and user name in capitals (`HAAS1`);
-the server accepts them. Machine passwords are capitals and digits, so they type as shown.
+the server accepts them. Passwords PunchTape makes up are capitals and digits, so they type as
+shown; if you chose your own password for a Haas Classic, use only capitals and digits.
 
 Press WRITE/ENTER after each value, then power-cycle the control. The share appears as the
 network device in List Program. Open the settings again afterwards and check every value was
@@ -45,7 +46,7 @@ changed. Avoid the restore-defaults key sequence at power-up unless nothing else
 
 Troubleshooting:
 - Alarm 971 at power-up, or no connection: see above. To see what the control does while it
-  starts up, run on the Pi `sudo timeout 180 tcpdump -ni <CNC port> host <machine IP>` and
+  starts up, run on the server `sudo timeout 180 tcpdump -ni <CNC port> host <machine IP>` and
   power-cycle it:
   - DNS lookups (`... > x.x.x.x.53: A? NAME`) or name broadcasts to `192.168.50.255.137` with
     nothing to `192.168.50.1.445`: the Remote Server Name is still a name.
@@ -77,17 +78,17 @@ changes should be needed.
 
 ### Ghost backup over the network (service menu)
 
-One-page version with troubleshooting: [GHOST-BACKUP.md](GHOST-BACKUP.md). The admin app's **Help** page has the same, with this Pi's values.
+One-page version with troubleshooting: [GHOST-BACKUP.md](GHOST-BACKUP.md). The admin app's **Help** page has the same, with this server's values.
 
 The PCU's hard-disk backup doesn't run in Windows: it boots the DOS service menu and
 uses the old DOS network client. That client is different from Windows XP in two ways:
 
 - It finds the server by **name only**. Given `192.168.50.1` it looks for a server
-  *called* "192.168.50.1" and finds nothing. Use the Pi's CNC-side name `CNCSRV`, and
-  set `ENABLE_NMBD=yes` in the Pi's `.env` (then `sudo docker compose up -d samba-cnc`)
-  so the Pi answers to that name.
+  *called* "192.168.50.1" and finds nothing. Use the server's CNC-side name `CNCSRV`, and
+  set `ENABLE_NMBD=yes` in the server's `.env` (then `sudo docker compose up -d samba-cnc`)
+  so the server answers to that name.
 - It only speaks the LAN Manager protocols and logs in with a LAN Manager password
-  hash. The Pi refuses both unless you allow them for this machine: **Machines →
+  hash. The server refuses both unless you allow them for this machine: **Machines →
   the PCU 50 → Edit → Allow the DOS network client**.
 
 Then, in the Ghost network settings of the service menu:
@@ -102,7 +103,7 @@ The password isn't case-sensitive for the DOS client (it still is for Windows XP
 ## Other control types
 
 The admin page has setup instructions for every supported control type
-(Machines → *machine* → Setup sheet). In summary:
+(Machines → *machine* → **Print setup sheet**, and **Help → Connecting each type of control**). In summary:
 
 ### Network share (SMB)
 Haas NGC (Settings → Network / Net Share), Siemens 840D sl / 828D (Commissioning → HMI →
@@ -110,7 +111,7 @@ Logical drives), Heidenhain TNC (Program Management → Net → mount SMB), and 
 controls (map a network drive in Windows). Server `192.168.50.1`, share = machine ID.
 
 ### FTP: FANUC with Data Server, FANUC embedded Ethernet, Mitsubishi, Brother
-The machine is the FTP **client**; the Pi is the FTP host.
+The machine is the FTP **client**; the server is the FTP host.
 
 | FANUC screen / parameter            | Value                                     |
 |-------------------------------------|-------------------------------------------|
@@ -118,18 +119,18 @@ The machine is the FTP **client**; the Pi is the FTP host.
 | FTP TRANSFER (host 1): host / port  | `192.168.50.1` / `21`                     |
 | User / password / login folder      | machine ID / from setup sheet / blank     |
 | Parameter 20 (I/O channel)          | `5` = Data Server, `9` = embedded Ethernet |
-| Data Server mode                    | FTP mode (to work directly on the Pi's folder) |
+| Data Server mode                    | FTP mode (to work directly on the server's folder) |
 
 Screen names differ between 0i-D/F and 30i/31i/32i. Check the FANUC Ethernet
 or Data Server manual. Active and passive FTP both work.
 
 **Live status as well (FOCAS, read-only):** a FANUC with Ethernet can move programs over FTP and
-still show its state on the dashboard. Tick *Also show this control's live status over FOCAS* in
-the machine's settings: the Pi reads mode, run state, alarms and the active program over FOCAS
+still show its state on the Status page. Tick *Also show this control's live status over FOCAS* in
+the machine's settings: the server reads mode, run state, alarms and the active program over FOCAS
 (TCP 8193, the FOCAS2 screen on the control), and nothing is written to the CNC.
 
-### FOCAS: FANUC with Ethernet (Pi pushes and pulls programs)
-Instead of the operator fetching files, the Pi writes and reads programs directly in CNC memory.
+### FOCAS: FANUC with Ethernet (the server pushes and pulls programs)
+Instead of the operator fetching files, the server writes and reads programs directly in CNC memory.
 On the control: SYSTEM → ETHPRM → embedded port → COMMON (IP, mask, no router) and the **FOCAS2** screen
 (TCP port 8193). Turn the program-protect key off to allow writing. O8000–O9999 may be protected by
 parameter 3202. The machine's admin page shows the CNC status (with the control model, alarm text and
@@ -141,28 +142,21 @@ Test a new control with a spare program number or a scratch folder first.
 The FOCAS library is FANUC's software; see `focas/lib/README.md` about licensing.
 
 ### RS-232 serial DNC
-For machines with no Ethernet port. The engine comes from serial-dnc: the Pi listens on each serial port all the time.
+For machines with no Ethernet port. The engine comes from serial-dnc: the server listens on each serial port all the time.
 **[SERIAL-PORTS.md](SERIAL-PORTS.md)** covers adapters, null-modem wiring (including the jumpers that avoid
 FANUC alarm 086), stable port names, and testing.
 
-Connect each machine to a USB-to-RS-232 adapter on the Pi (FTDI chipset recommended) or to a serial device
+Connect each machine to a USB-to-RS-232 adapter on the server (FTDI chipset recommended) or to a serial device
 server on the CNC switch (Moxa NPort in TCP Server mode, with its serial settings matching the control).
 
-**Calling a program from the machine:** create a small program with the request comment and punch it out:
+**Calling a program from the machine:** punch out a small program with `(SEND O1234)` in it
+(`O9999 (SEND O1234)` then `M30`, between `%` lines). `SEND` takes a file name, a name without
+extension, a program number, or `NEWEST` for the file that arrived last in the machine's folder.
+Within the send delay, switch the control to DNC/Remote/Tape and press Cycle Start; the server
+streams the file as it runs. The admin page's **Help → Loading and saving programs** has the full
+operator instructions.
 
-```
-%
-O9999 (SEND O1234)
-M30
-%
-```
-
-`SEND` accepts an exact file name, a name without extension, a program number, or `NEWEST` (also
-`LATEST`) for the most recently saved file in the machine's folder, so one call program can load
-whatever the office dropped in last. Within the machine's
-send delay, switch the control to DNC/Remote/Tape mode and press Cycle Start. The Pi streams the file as it runs.
-
-- **Saving to the Pi:** punch out any other program. It's saved to `<machine>/received/O<number>_<date-time>.nc`.
+- **Saving to the server:** punch out any other program. It's saved to `<machine>/received/O<number>_<date-time>.nc`.
 - **Abort:** reset the control and punch the call program again, or press *Cancel send* on the machine's page.
 - **Manual send:** each program on the machine's page has a *Send* button with its own delay.
 

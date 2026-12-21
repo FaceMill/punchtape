@@ -20,7 +20,7 @@ from werkzeug.utils import secure_filename
 
 from . import config, system
 from .config import MACHINE_TYPES, PROTOCOLS, SERIAL_CHOICES, SERIAL_DEFAULTS
-from . import appearance, dnc_files, events, focas_client, logo, machine_status, monitor, recycle, serial_ports
+from . import appearance, dnc_files, events, focas_client, logo, machine_status, monitor, recycle, serial_ports, updates
 from .serial_dnc import manager as dnc
 from .network import CONFIRM_SECONDS, HOTSPOT_CONFIRM_SECONDS, office_change
 from .ntlm import nt_hash
@@ -67,7 +67,53 @@ def inject_globals():
             "logo_svg": logo.INLINE,
             "pending_error": office_change.last_error, "machine_types": MACHINE_TYPES,
             "protocols": PROTOCOLS, "protocol_of": config.protocol, "polls_focas": config.polls_focas,
-            "focas_status_only": config.focas_status_only}
+            "focas_status_only": config.focas_status_only, "update_notice": update_notice(),
+            "app_version": updates.status().get("current", "") if session.get("user") else "",
+            "serial_states": SERIAL_STATES, "service_labels": SERVICE_LABELS}
+
+
+# One wording and colour for a serial port's state, on the Status page and the machine page.
+SERIAL_STATES = {
+    "idle": ("listening", "ok"), "waiting": ("about to send", "ok"), "sending": ("sending", "ok"),
+    "receiving": ("receiving", "ok"), "error": ("port error", "bad"), "disabled": ("port off", "idle"),
+    "stopped": ("stopped", "idle"), "starting": ("starting", "idle"),
+}
+
+SERVICE_LABELS = {
+    "samba-office": "Office file sharing", "samba-cnc": "Machine file sharing", "ftp-cnc": "Machine FTP",
+    "focas-bridge": "FANUC FOCAS link", "filebrowser": "Web file browser", "caddy": "Web server",
+    "portainer": "Container manager", "punchtape-admin": "This admin site",
+}
+
+ERROR_PAGES = {
+    400: ("This page was open too long", "Go back, reload the page and try again."),
+    403: ("Not allowed", "You don't have access to this page."),
+    404: ("Not found", "That page, machine or file doesn't exist (any more). It may have been renamed or removed."),
+    413: ("File too big", "Programs up to 16 MB can be uploaded here. Copy bigger files through the office share."),
+    500: ("Something went wrong", "The server hit an error. Try again; if it keeps happening, look at Logs."),
+}
+
+
+@bp.app_errorhandler(400)
+@bp.app_errorhandler(403)
+@bp.app_errorhandler(404)
+@bp.app_errorhandler(413)
+@bp.app_errorhandler(500)
+def error_page(e):
+    code = getattr(e, "code", 500) or 500
+    title, text = ERROR_PAGES.get(code, ERROR_PAGES[500])
+    detail = getattr(e, "description", "") if code == 400 else ""
+    return render_template("error.html", title=title, text=text, detail=detail, code=code), code
+
+
+def update_notice():
+    """A newer release, for the banner on every page (unless updates are switched off)."""
+    if not session.get("user") or not config.exists():
+        return None
+    u = updates.status()
+    if not u.get("available") or u.get("running") or config.load()["updates"]["mode"] == "off":
+        return None
+    return {"latest": u.get("latest"), "current": u.get("current")}
 
 
 def client_ip():
@@ -319,7 +365,8 @@ def machine_detail(name):
     return render_template("machine_detail.html", site=site, m=m, proto=config.protocol(m), cnc=cnc,
                            status_poll=site["status_poll"], server_ip=config.cnc_server_ip(site),
                            netmask=str(config.cnc_network(site).netmask),
-                           files=system.machine_files(name), **serial_context(m))
+                           files=system.machine_files(name), share_host=config.office_hostname() or "<server name>",
+                           **serial_context(m))
 
 
 def serial_context(m):
@@ -393,7 +440,8 @@ def machine_file(m, folder, filename):
     elif folder == "programs":
         if config.protocol(m) == "serial" and dnc_files.is_excluded(
                 filename, dnc_files.parse_excluded(m["serial"]["excluded_ext"])):
-            raise ValueError("File type is skipped for this machine")
+            raise ValueError(f"{filename} isn't sent: its file type is skipped for this machine "
+                             "(Edit → Skip file types)")
         path = dnc_files.safe_file(m["name"], filename)
     else:
         raise ValueError("Invalid folder")
@@ -409,10 +457,11 @@ def dnc_send(name):
     w = dnc.get(name)
     filename = request.form.get("filename", "")
     if not w:
-        flash("The machine's port is not running (disabled in its settings?).", "error")
+        flash("Not sent: this machine's serial port is off. Edit the machine and tick \"Port on\".", "error")
         return redirect(url_for("web.machine_detail", name=name))
     if w.state in ("error", "starting", "stopped"):
-        flash(f"The serial port isn't open ({w.detail or w.state}); nothing was queued.", "error")
+        flash(f"Not sent: the serial port isn't open ({w.detail or w.state}). Check the cable or adapter, "
+              "then press Restart port.", "error")
         return redirect(url_for("web.machine_detail", name=name))
     try:
         path = machine_file(m, "programs", filename)
@@ -422,7 +471,8 @@ def dnc_send(name):
         return redirect(url_for("web.machine_detail", name=name))
     events.log_event(w.m, "info", f"Manual send of {filename} queued from the web page")
     w.queue_send(path, delay)
-    flash(f"{filename} queued; sending in {delay:g} s.", "ok")
+    flash(f"{filename} starts sending in {delay:g} s. Switch the control to DNC / Remote / Tape mode and "
+          "press Cycle Start.", "ok")
     return redirect(url_for("web.machine_detail", name=name))
 
 
@@ -433,7 +483,7 @@ def dnc_cancel(name):
     w = dnc.get(name)
     if w:
         w.cancel()
-    flash("Cancel requested.", "ok")
+    flash("Send stopped. Reset the control before calling the next program.", "ok")
     return redirect(url_for("web.machine_detail", name=name))
 
 
@@ -684,7 +734,8 @@ def file_delete(name):
     _move_to_recycle(m, path)
     events.log_event({"id": m["name"], "name": m["label"] or m["name"]}, "info",
                      f"{filename} moved to the recycle folder from the web page")
-    flash(f"{filename} moved to {m['name']}/.recycle/.", "ok")
+    flash(f"{filename} moved to {m['name']}/.recycle/. To get it back, copy it out of that hidden folder "
+          "from an office PC (Settings → Recycle bin).", "ok")
     return redirect(url_for("web.machine_detail", name=name))
 
 
@@ -711,7 +762,8 @@ def settings():
                            swatches=appearance.swatches(), hotspot_confirm=HOTSPOT_CONFIRM_SECONDS,
                            office_device=system.device_type(site["office"]["interface"]),
                            office_url=office_url(), hotspot_subnet=config.HOTSPOT_SUBNET,
-                           hotspot_ssid=default_hotspot_ssid(site["office"]))
+                           hotspot_ssid=default_hotspot_ssid(site["office"]),
+                           update=updates.status(), update_busy=updates.busy())
 
 
 def default_hotspot_ssid(office):
@@ -721,7 +773,7 @@ def default_hotspot_ssid(office):
 
 def office_url():
     host = os.environ.get("OFFICE_HOSTNAME", "")
-    return f"https://{host}:8443" if host else "the Pi's office address (port 8443)"
+    return f"https://{host}:8443" if host else "the server's office address (port 8443)"
 
 
 @bp.post("/settings/hotspot/on")
@@ -735,7 +787,7 @@ def settings_hotspot_on():
         return redirect(url_for("web.settings"))
     device = system.device_type(office["interface"])
     if device and device != "wifi":
-        flash(f"The office port {office['interface']} is {device}, not Wi-Fi: the hotspot needs the Pi's "
+        flash(f"The office port {office['interface']} is {device}, not Wi-Fi: the hotspot needs the server's "
               "Wi-Fi as the office port (OFFICE_IF=wlan0 in .env).", "error")
         return redirect(url_for("web.settings"))
     if not request.form.get("understood"):
@@ -755,14 +807,14 @@ def settings_hotspot_on():
         return redirect(url_for("web.settings"))
     flash(f"Switching to the setup hotspot. Join the Wi-Fi network '{new['hotspot_ssid']}' (password below), "
           f"open https://10.42.0.1:8443, log in and click Confirm within "
-          f"{HOTSPOT_CONFIRM_SECONDS // 60} minutes, or the Pi goes back to its previous Wi-Fi network.", "ok")
+          f"{HOTSPOT_CONFIRM_SECONDS // 60} minutes, or the server goes back to its previous Wi-Fi network.", "ok")
     return redirect(url_for("web.settings"))
 
 
 @bp.post("/settings/hotspot/off")
 @login_required
 def settings_hotspot_off():
-    """Back to the office Wi-Fi network the Pi was on before, with rollback unless confirmed."""
+    """Back to the office Wi-Fi network the server was on before, with rollback unless confirmed."""
     site = config.load()
     office = site["office"]
     if not office.get("hotspot"):
@@ -773,7 +825,7 @@ def settings_hotspot_off():
     new["allowed_subnets"] = [s for s in request.form.get("allowed_subnets", "").replace(",", " ").split()
                               if s != config.HOTSPOT_SUBNET]
     if not new["allowed_subnets"]:
-        flash("Enter the office subnet(s) that should reach the Pi on the office network, e.g. 10.10.0.0/16.", "error")
+        flash("Enter the office subnet(s) that should reach the server on the office network, e.g. 10.10.0.0/16.", "error")
         return redirect(url_for("web.settings"))
     try:
         office_change.start(new, HOTSPOT_CONFIRM_SECONDS)
@@ -935,6 +987,60 @@ def settings_recycle():
     return redirect(url_for("web.settings"))
 
 
+@bp.post("/settings/updates")
+@login_required
+def settings_updates():
+    with config.lock:
+        site = config.load()
+        try:
+            site["updates"] = {"mode": request.form.get("mode", ""), "hour": int(request.form.get("hour", ""))}
+            config.save(site)
+        except ValueError as e:
+            flash(str(e) if "Updates" in str(e) else "Choose an hour from 0 to 23.", "error")
+            return redirect(url_for("web.settings", _anchor="updates"))
+    u = site["updates"]
+    flash({"off": "Update checks are off.",
+           "notify": "PunchTape will tell you here when a new version is out.",
+           "auto": f"New versions will be installed automatically between {u['hour']:02d}:00 and "
+                   f"{u['hour']:02d}:59, unless a machine is transferring a program."}[u["mode"]], "ok")
+    return redirect(url_for("web.settings", _anchor="updates"))
+
+
+@bp.post("/settings/updates/check")
+@login_required
+def settings_updates_check():
+    updates.request("check")
+    flash("Looking for updates. This takes a few seconds.", "ok")
+    return redirect(url_for("web.settings", _anchor="updates"))
+
+
+@bp.post("/settings/updates/install")
+@login_required
+def settings_updates_install():
+    u = updates.status()
+    version = request.form.get("version", "")
+    if not u.get("installed") or version not in (u.get("releases") or []):
+        flash("Unknown version. Press Check now and try again.", "error")
+        return redirect(url_for("web.settings", _anchor="updates"))
+    busy = updates.busy()
+    if busy:
+        flash("Not updated: wait until this finishes: " + "; ".join(busy), "error")
+        return redirect(url_for("web.settings", _anchor="updates"))
+    updates.request("install", version)
+    events.log_event(None, "info", f"Update to {version} started from the web page by {session.get('user')}")
+    flash(f"Updating to {version}. This page stops answering for a minute or two while the "
+          "services restart; it reloads by itself when the update is done.", "ok")
+    return redirect(url_for("web.settings", _anchor="updates"))
+
+
+@bp.get("/settings/updates/status")
+@login_required
+def settings_updates_status():
+    u = updates.status()
+    return jsonify({k: u.get(k) for k in ("installed", "pending", "running", "current", "latest",
+                                          "available", "message", "checked_at", "log")})
+
+
 @bp.post("/settings/recycle/empty")
 @login_required
 def settings_recycle_empty():
@@ -959,7 +1065,7 @@ def password_from_form():
 @login_required
 def users():
     return render_template("users.html", site=config.load(), server_name=config.office_server_name(),
-                           share_host=config.office_hostname() or "<pi>")
+                           share_host=config.office_hostname() or "<server name>")
 
 
 @bp.get("/help")
@@ -970,7 +1076,7 @@ def help_page():
     example = {"name": "<name>", "ip": "<machine IP>", "password": "", "focas": config.normalize_focas(None)}
     return render_template("help.html", site=site, example=example, serial=SERIAL_DEFAULTS,
                            server_ip=config.cnc_server_ip(site), netmask=str(config.cnc_network(site).netmask),
-                           server_name=config.office_server_name(), share_host=config.office_hostname() or "<pi>",
+                           server_name=config.office_server_name(), share_host=config.office_hostname() or "<server name>",
                            nmbd_on=os.environ.get("ENABLE_NMBD", "no") == "yes",
                            pcus=[m for m in site["machines"] if m["type"] in config.DOS_CLIENT_TYPES],
                            nports=[m for m in config.machines_by_protocol(site, "serial")
@@ -1042,6 +1148,7 @@ def network_cnc():
     with config.lock:
         site = config.load()
         old_address = site["cnc"]["address"]
+        old_ips = {m["name"]: m["ip"] for m in site["machines"]}
         site["cnc"]["address"] = request.form.get("address", "").strip()
         for m in site["machines"]:
             m["ip"] = request.form.get(f"ip_{m['name']}", m["ip"]).strip()
@@ -1056,13 +1163,18 @@ def network_cnc():
                         system.nm_set_cnc(old_address)
                         back = "the previous address was restored"
                     except Exception as e2:
-                        back = f"RESTORING the previous address also failed ({e2}); check the Pi's network"
+                        back = f"RESTORING the previous address also failed ({e2}); check the server's network"
                     flash(f"Not saved: changing the CNC interface address failed ({e}); {back}.", "error")
                     return redirect(url_for("web.network"))
             config.save(site)
             actions = system.apply_site(site)
             flash("CNC network updated" + (f" ({', '.join(actions)})" if actions else ""), "ok")
-            flash("Remember to change the IP settings on the machines to match.", "ok")
+            moved = [m["label"] or m["name"] for m in site["machines"] if m["ip"] != old_ips.get(m["name"])]
+            if site["cnc"]["address"] != old_address:
+                flash("The server's CNC address changed: enter the new server address on every machine "
+                      "(print each machine's setup sheet).", "ok")
+            elif moved:
+                flash(f"Enter the new address on the control of: {', '.join(moved)}.", "ok")
         except ValueError as e:
             flash(str(e), "error")
         except Exception as e:
@@ -1075,7 +1187,7 @@ def network_cnc():
 def network_office():
     site = config.load()
     if site["office"].get("hotspot"):
-        flash("The office side is the Pi's setup hotspot; its address is fixed. To go back to the office "
+        flash("The office side is the server's setup hotspot; its address is fixed. To go back to the office "
               "network, switch the hotspot off under Settings.", "error")
         return redirect(url_for("web.network"))
     new = copy.deepcopy(site["office"])

@@ -1,41 +1,185 @@
 {% extends "base.html" %}
 {% block title %}Help{% endblock %}
 {% block content %}
+{% set docs = 'https://github.com/FaceMill/punchtape/blob/main/docs/' %}
 <h1>Help</h1>
-<p class="muted">How to connect machines and office PCs to this Pi. Values shown are this Pi's own settings.
-  Each machine's page has the same steps with its exact values, and a <em>Print setup sheet</em> button.</p>
+<p class="muted">How to use PunchTape day to day, and how to set it up. The addresses and names shown are this server's own.
+  Each machine's page has the same steps with that machine's exact values, and a <em>Print setup sheet</em> button.</p>
 
 <div class="card">
   <h2>Contents</h2>
+  <p><strong>Every day</strong></p>
   <ol>
-    <li><a href="#new-machine">Adding a machine</a></li>
-    <li><a href="#values">Values every machine uses</a></li>
+    <li><a href="#everyday">Loading and saving programs</a></li>
+    <li><a href="#office">Office PCs: open the CNC folder</a></li>
+    <li><a href="#status">Reading the Status page</a></li>
+    <li><a href="#trouble">When something doesn't work</a></li>
+  </ol>
+  <p><strong>Setup and reference</strong> <span class="muted">(click a heading to open it)</span></p>
+  <ol start="5">
+    <li><a href="#new-machine">Adding a machine</a> and <a href="#values">values every machine uses</a></li>
     <li><a href="#controls">Connecting each type of control</a></li>
-    <li><a href="#nport">Serial machines over the network: Moxa NPort device server</a></li>
-    <li><a href="#office">Office PCs</a></li>
+    <li><a href="#serial-hw">Serial (RS-232) hardware</a>: <a href="#usb">USB adapters</a>, <a href="#nport">Moxa NPort device server</a></li>
+    <li><a href="#admin">For the administrator</a>: network changes, alerts, <a href="#updates-help">updates</a>, backups, password</li>
     <li><a href="#ghost">Siemens PCU 50: Ghost backup over the network</a></li>
-    <li><a href="#trouble">When something doesn't connect</a></li>
+    <li><a href="#about">About PunchTape</a></li>
   </ol>
 </div>
 
-<div class="card" id="new-machine">
-  <h2>1. Adding a machine</h2>
-  <ol>
-    <li>Plug the control into the CNC switch (the Pi's CNC side, not the office network).</li>
-    <li><a href="{{ url_for('web.machine_new') }}">Machines &rarr; Add machine</a>: pick the control type, keep the suggested
-      IP address or enter the one the control already has, and save. A password is generated if you leave it blank.</li>
-    <li>Open the machine's page and <strong>Print setup sheet</strong>. Enter those values on the control
-      (<a href="#controls">steps per control type</a>).</li>
-    <li>Check the <a href="{{ url_for('web.dashboard') }}">Status</a> page: the machine shows as reachable, and connected once it logs in.</li>
-  </ol>
-  <p class="hint">The machine's name is also its share name and user name. Its IP must match the one saved here:
-    the firewall ignores any other address.</p>
-</div>
-
-<div class="card" id="values">
-  <h2>2. Values every machine uses</h2>
+<div class="card" id="everyday">
+  <h2>1. Loading and saving programs</h2>
+  <p>Every machine has its own folder on this server, named after its Machine ID (for example
+    <span class="mono">haas1</span>). Put programs in that folder, from an office PC or with <em>Upload</em> on the machine's page.
+    How the machine gets them depends on how it is connected:</p>
   <table>
-    <tr><th>Pi address (server)</th><td class="mono">{{ server_ip }}</td></tr>
+    <tr><th>Connection</th><th>Load a program at the machine</th><th>Save a program from the machine</th></tr>
+    <tr><td>Network share (SMB)</td><td>Open the network drive in the control's program list and load or run the file.</td>
+      <td>Copy it to the network drive.</td></tr>
+    <tr><td>FTP</td><td>Use the control's FTP or Data Server screen to fetch the file.</td><td>Send it to the FTP host.</td></tr>
+    <tr><td>RS-232 serial</td><td>Punch a call program (below), switch to DNC / Remote / Tape and press Cycle Start before the
+      countdown ends. Or press <em>Send</em> next to the file on the machine's page.</td>
+      <td>Just punch it out. It lands in <span class="mono">&lt;machine&gt;/received/</span>.</td></tr>
+    <tr><td>FOCAS (FANUC over Ethernet)</td><td>On the machine's page, press <em>Send to CNC</em> next to the file.</td>
+      <td>On the machine's page, press <em>Read</em> next to the program in CNC memory.</td></tr>
+  </table>
+
+  <h3 id="send">The call program (RS-232 machines)</h3>
+  <p>Make a small program with a <span class="mono">SEND</span> comment and punch it out from the control:</p>
+  <pre class="mono" style="margin:6px 0">%
+O9999 (SEND O1234)
+M30
+%</pre>
+  <ul>
+    <li><span class="mono">(SEND O1234)</span>: the file with that program number. A file name (<span class="mono">PART-A.NC</span>) or a
+      name without extension (<span class="mono">PART-A</span>) works too.</li>
+    <li><span class="mono">(SEND NEWEST)</span>: the file that arrived last in the machine's folder, whatever its name. Handy when the
+      office has just dropped a new program in. <span class="mono">(SEND LATEST)</span> does the same.</li>
+    <li>The machine's page shows a countdown. Switch to DNC / Remote / Tape and press Cycle Start before it ends.</li>
+    <li>To stop: reset the control and punch the call program again, or press <em>Cancel send</em> on the machine's page.</li>
+  </ul>
+
+  <h3 id="recycle">Getting a deleted file back</h3>
+  <p>Deleted files are not gone straight away. They are moved to a hidden <span class="mono">.recycle</span> folder and kept for
+    {{ site.recycle.retention_days }} days{% if not site.recycle.retention_days %} (never emptied automatically){% endif %}.</p>
+  <ol>
+    <li>On an office PC, in Windows Explorer, turn on <em>View &rarr; Show &rarr; Hidden items</em>.</li>
+    <li>Files deleted from an office PC are in <span class="mono">\\{{ share_host }}\CNC\.recycle\</span>.
+      Files deleted at a machine or on this site are in <span class="mono">\\{{ share_host }}\CNC\&lt;machine&gt;\.recycle\</span>.</li>
+    <li>Copy the file back to where it was.</li>
+  </ol>
+  <p class="hint">Older versions are in the nightly backup, if backups are set up: ask the administrator.</p>
+</div>
+
+<div class="card" id="office">
+  <h2>2. Office PCs: open the CNC folder</h2>
+  <table>
+    <tr><th>Folder</th><td class="mono">\\{{ share_host }}\CNC</td></tr>
+    <tr><th>User name</th><td><span class="mono">{{ server_name }}\&lt;user&gt;</span>: always
+      <span class="mono">{{ server_name }}</span>, a backslash, then the user name</td></tr>
+    <tr><th>Password</th><td>set on <a href="{{ url_for('web.users') }}">Office users</a></td></tr>
+  </table>
+  <ol>
+    <li>In Windows Explorer, right-click <em>This PC</em> &rarr; <em>Map network drive</em>.</li>
+    <li>Folder: <span class="mono">\\{{ share_host }}\CNC</span>. Tick <em>Connect using different credentials</em>.</li>
+    <li>Enter the user as <span class="mono">{{ server_name }}\&lt;user&gt;</span> and its password.</li>
+  </ol>
+  <p class="hint">Without <span class="mono">{{ server_name }}\</span> in front, a PC on a company domain sends its Windows login and is refused.
+    From a command prompt instead:
+    <span class="mono">net use Z: \\{{ share_host }}\CNC /user:{{ server_name }}\&lt;user&gt; * /persistent:yes</span>.
+    Error 1219: run <span class="mono">net use * /delete</span>, then map again.</p>
+</div>
+
+<div class="card" id="status">
+  <h2>3. Reading the Status page</h2>
+  <h3>Network column</h3>
+  <table>
+    <tr><th>You see</th><th>Meaning</th></tr>
+    <tr><td><span class="pill ok">reachable</span></td><td>The machine (or its serial device server) answers on the CNC network.</td></tr>
+    <tr><td><span class="pill bad">no reply</span></td><td>It doesn't answer: switched off, cable or switch, or wrong IP settings on the control.</td></tr>
+    <tr><td><span class="pill ok">adapter present</span> / <span class="pill bad">adapter missing</span></td><td>RS-232 machine on a
+      USB adapter: whether the server can see the adapter. Missing: check the USB plug, or the adapter is faulty.</td></tr>
+  </table>
+  <h3>Activity column</h3>
+  <table>
+    <tr><th>You see</th><th>Meaning</th></tr>
+    <tr><td><span class="pill ok">connected</span></td><td>The machine is logged in to its network share or FTP folder right now.</td></tr>
+    <tr><td><span class="pill idle">idle</span></td><td>Not logged in at the moment. Normal for most controls between transfers.</td></tr>
+    <tr><td><span class="pill idle">listening</span></td><td>RS-232: the port is open and waiting for the machine to punch a program or a call program.</td></tr>
+    <tr><td><span class="pill ok">waiting</span> / about to send</td><td>RS-232: a call program arrived; the countdown is running. Press Cycle Start in DNC mode.</td></tr>
+    <tr><td><span class="pill ok">sending</span> / <span class="pill ok">receiving</span></td><td>RS-232: a program is going to or coming from the machine.</td></tr>
+    <tr><td><span class="pill bad">error</span> (port error)</td><td>RS-232: the port can't be opened. Open the machine's page for the reason.</td></tr>
+    <tr><td><span class="pill idle">disabled</span></td><td>RS-232: the port is turned off in the machine's settings.</td></tr>
+    <tr><td>run state and mode</td><td>FOCAS: the control's state (for example <em>start</em>, <em>mem</em>) and the active program.
+      <span class="pill bad">no status</span> means the control didn't answer over FOCAS.</td></tr>
+  </table>
+
+  <h3 id="health">Health warnings: what to do</h3>
+  <table>
+    <tr><th>Message</th><th>What to do</th></tr>
+    <tr><td>Service &hellip; is stopped</td><td>Restart the server. If it comes back, tell the administrator.</td></tr>
+    <tr><td>Program storage low / almost full</td><td>Empty the recycle folders (<a href="{{ url_for('web.settings') }}">Settings</a>),
+      delete old programs, tell the administrator.</td></tr>
+    <tr><td>Last backup FAILED / backups not set up</td><td>Tell the administrator the same day.</td></tr>
+    <tr><td>Overheating / running hot / throttling</td><td>Check that the cooling fan spins and the vents aren't blocked.</td></tr>
+    <tr><td>Under-voltage</td><td>The power supply is too weak or failing. On a Raspberry Pi: use the official 27 W supply.</td></tr>
+    <tr><td>SSD health / wear</td><td>Tell the administrator: the SSD needs replacing soon. A backup exists.</td></tr>
+    <tr><td>Power cut: running on UPS battery</td><td>The server shuts down by itself before the battery runs out.</td></tr>
+    <tr><td>Clock not synchronised</td><td>File times may be wrong. The administrator checks the time server.</td></tr>
+    <tr><td>&lt;machine&gt;: serial port problem</td><td>Open the machine's page. Usually the USB adapter is unplugged or the
+      device server is off.</td></tr>
+    <tr><td>Host health monitor hasn't reported</td><td>Tell the administrator (a background job on the server isn't running).</td></tr>
+  </table>
+</div>
+
+<div class="card" id="trouble">
+  <span id="troubleshooting"></span>
+  <h2>4. When something doesn't work</h2>
+  <table>
+    <tr><th>Problem</th><th>What to check</th></tr>
+    <tr><td>A machine can't see its programs, or can't connect</td><td><a href="{{ url_for('web.dashboard') }}">Status</a>:
+      <em>no reply</em> = cable, switch or IP settings at the machine. <em>Reachable</em> but never connected = the network-drive
+      or FTP settings on the control: compare them with its setup sheet. Then
+      <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; <span class="mono">samba-cnc</span> or <span class="mono">ftp-cnc</span>
+      for login errors from its IP.</td></tr>
+    <tr><td>Haas Classic: alarm 971 at power-up, or never connects</td><td>The control still has an old server name or DNS.
+      Remote Server Name <span class="mono">{{ server_ip }}</span>, gateway <span class="mono">{{ server_ip }}</span>, DNS blank.</td></tr>
+    <tr><td>Haas Classic: network drive gone after the server restarted</td><td>Select the network device again, or power-cycle the control.</td></tr>
+    <tr><td>Office PC: login refused</td><td>Enter the user as <span class="mono">{{ server_name }}\&lt;user&gt;</span>.
+      Error 1219: <span class="mono">net use * /delete</span>, then map again.</td></tr>
+    <tr><td>Serial machine: nothing received, or garbled</td><td>Logs &rarr; DNC activity. Line settings (baud, data bits, parity,
+      stop bits) must match on the control and here. Cable: null modem, with the jumpers. Device server: see <a href="#nport">NPort</a>.</td></tr>
+    <tr><td>Serial machine: send stuck on "paused by XOFF"</td><td>Reset the control and punch the call program again, or press
+      <em>Cancel send</em> on the machine's page.</td></tr>
+    <tr><td>FANUC alarm 086</td><td>DR signal off: the handshake jumpers on the CNC end of the cable are missing.</td></tr>
+    <tr><td>FANUC alarm 087</td><td>Too many characters after the control said stop: check flow control (XON/XOFF on both sides; for a
+      device server, <em>Device server handles it</em>).</td></tr>
+    <tr><td>"No file matching &hellip;" in the DNC log</td><td>The call program named a file that isn't in the machine's folder, or
+      its type is skipped for this machine.</td></tr>
+    <tr><td>FOCAS: "cannot connect (code -16)"</td><td>The control's IP and cable, and FOCAS2 turned on (port 8193).</td></tr>
+    <tr><td>Locked out after a network change</td><td>Wait a couple of minutes: a change that isn't confirmed is undone by itself.</td></tr>
+    <tr><td>Admin password forgotten</td><td>See <a href="#admin-password">For the administrator</a>.</td></tr>
+  </table>
+</div>
+
+<details class="card" id="setup-ref">
+  <summary><h2 style="display:inline">5. Adding a machine</h2></summary>
+  <div id="new-machine">
+  <ol>
+    <li>Plug the control into the CNC switch (the server's CNC side, not the office network).</li>
+    <li><a href="{{ url_for('web.machine_new') }}">Machines &rarr; Add machine</a>: pick the control type, keep the suggested
+      IP address or enter the one the control already has, and save. Leave the password blank to have one made up.</li>
+    <li>Open the machine's page and press <strong>Print setup sheet</strong>. Enter those values on the control
+      (<a href="#controls">steps for each control type</a>).</li>
+    <li>Check the <a href="{{ url_for('web.dashboard') }}">Status</a> page: the machine shows <em>reachable</em>, and
+      <em>connected</em> once it logs in.</li>
+  </ol>
+  <p class="hint">The Machine ID is also the machine's folder name, share name and user name. Its IP must match the one saved
+    here: the firewall ignores any other address.</p>
+  </div>
+
+  <h3 id="values">Values every machine uses</h3>
+  <table>
+    <tr><th>Server address</th><td class="mono">{{ server_ip }}</td></tr>
     <tr><th>Subnet mask</th><td class="mono">{{ netmask }}</td></tr>
     <tr><th>Machine IP</th><td>its own, from its page, in <span class="mono">{{ site.cnc.address }}</span></td></tr>
     <tr><th>Gateway</th><td>blank (<span class="mono">0.0.0.0</span>). <strong>Haas Classic:</strong>
@@ -47,15 +191,16 @@
       folder <span class="mono">/</span>, passive or active</td></tr>
     <tr><th>Server name (only if a control can't use an address)</th><td><span class="mono">CNCSRV</span>
       {% if nmbd_on %}<span class="pill ok">name lookup on</span>{% else %}<span class="pill idle">name lookup off</span>
-      &mdash; set <span class="mono">ENABLE_NMBD=yes</span> in the Pi's <span class="mono">.env</span>{% endif %}</td></tr>
+      &mdash; the administrator turns it on (<a href="#admin-shell">below</a>){% endif %}</td></tr>
   </table>
-  <p class="hint">Older controls want short names: 8.3 style such as <span class="mono">O01234.NC</span> or <span class="mono">PART1.MPF</span>.</p>
-</div>
+  <p class="hint"><span class="mono">&lt;name&gt;</span> is the Machine ID. Older controls want short file names, 8.3 style such as
+    <span class="mono">O01234.NC</span> or <span class="mono">PART1.MPF</span>.</p>
+</details>
 
-<div class="card" id="controls">
-  <h2>3. Connecting each type of control</h2>
-  <p class="muted">In the steps, <span class="mono">&lt;name&gt;</span> is the machine's name and "as above" means the values
-    in section 2 and the machine's page.</p>
+<details class="card" id="controls">
+  <summary><h2 style="display:inline">6. Connecting each type of control</h2></summary>
+  <p class="muted">In the steps, <span class="mono">&lt;name&gt;</span> is the Machine ID and "as above" means the
+    <a href="#values">values every machine uses</a> and the machine's page.</p>
   {% for proto, proto_desc in protocols.items() %}
   <h3>{{ proto_desc }}</h3>
   {% for key, info in machine_types.items() if info.protocol == proto %}
@@ -67,37 +212,52 @@
         {% for x in here %}<a href="{{ url_for('web.machine_detail', name=x.name) }}">{{ x.label }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
     </summary>
     {% include "_connect_steps.html" %}
-    {% if key == 'siemens-840d-pcu50' %}<p>Disk backup with Ghost: see <a href="#ghost">section 6</a>.</p>{% endif %}
+    {% if key == 'siemens-840d-pcu50' %}<p>Disk backup with Ghost: see <a href="#ghost">section 9</a>.</p>{% endif %}
   </details>
   {% endfor %}
   {% endfor %}
-  <p class="hint">More detail, including serial cable wiring, is in the project's <span class="mono">docs/</span> folder
-    (<span class="mono">cnc-client-setup.md</span>, <span class="mono">SERIAL-PORTS.md</span>).</p>
-</div>
+  <p class="hint">More detail: <a href="{{ docs }}cnc-client-setup.md" target="_blank" rel="noopener">connecting the CNC machines</a>
+    and <a href="{{ docs }}SERIAL-PORTS.md" target="_blank" rel="noopener">serial ports and cable wiring</a> (on GitHub).</p>
+</details>
 
-<div class="card" id="nport">
-  <h2>4. Serial machines over the network: Moxa NPort device server</h2>
-  <p>An NPort W2150A (one serial port) or W2250A (two) puts an RS-232 control on the CNC network, so the Pi needs no
-    USB adapter or long serial cable. The Pi connects to it; the NPort passes the bytes through to the control unchanged.</p>
+<details class="card" id="serial-hw">
+  <summary><h2 style="display:inline">7. Serial (RS-232) hardware</h2></summary>
+  <p>A serial control connects in one of two ways: a <a href="#usb">USB-to-RS-232 adapter</a> plugged into this server, or a
+    <a href="#nport">serial device server</a> on the CNC network. Either way it needs a null modem cable; for a FANUC, with the
+    handshake jumpers (<a href="{{ docs }}SERIAL-PORTS.md" target="_blank" rel="noopener">wiring</a>).</p>
+
+  <h3 id="usb">USB adapters</h3>
+  <ul>
+    <li>Use an adapter with an FTDI chip: it has a serial number, so its name stays the same whichever USB socket it is in.</li>
+    <li>On the machine's form, choose <em>USB-to-RS-232 adapter plugged into this server</em>. The list under the Serial port field
+      shows every adapter the server can see. Plug the adapter in, press <strong>Rescan</strong>, then <strong>Use</strong> on its row.</li>
+    <li>An adapter already used by another machine is marked so. An adapter without a serial number gets a warning: its name
+      follows the USB socket, so keep it in the same socket.</li>
+    <li>Not in the list after Rescan? The server can't see it: try another socket or cable, or another adapter.</li>
+  </ul>
+
+  <h3 id="nport">Serial device server: Moxa NPort</h3>
+  <p>An NPort W2150A (one serial port) or W2250A (two) puts an RS-232 control on the CNC network, so the server needs no
+    USB adapter or long serial cable. The server connects to it; the NPort passes the bytes through to the control unchanged.</p>
   {% if nports %}<p class="muted">Here:
     {% for x in nports %}<a href="{{ url_for('web.machine_detail', name=x.name) }}">{{ x.label }}</a>
       (<span class="mono">{{ x.ip }}:{{ x.serial.tcp_port }}</span>){{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 
-  <h3>Network: cable or Wi-Fi</h3>
+  <h4>Network: cable or Wi-Fi</h4>
   <ul>
     <li><strong>Ethernet to the CNC switch</strong> (best): steady timing, nothing else to set up.</li>
-    <li><strong>Wi-Fi:</strong> needs an access point wired to the CNC switch. The Pi's setup hotspot is on the office side and
+    <li><strong>Wi-Fi:</strong> needs an access point wired to the CNC switch. The server's setup hotspot is on the office side and
       does not reach the CNC network. Use cable <em>or</em> Wi-Fi, not both, and give the interface you use the CNC address.</li>
   </ul>
 
-  <h3>First login</h3>
+  <h4>First login</h4>
   <ol>
     <li>Power it (12&ndash;48 VDC) and connect a laptop to its Ethernet port. Find it with Moxa's <em>Device Search Utility</em>
       (factory address on the label, normally <span class="mono">192.168.126.254</span>) and open that address in a browser.</li>
     <li>Log in as <span class="mono">admin</span> and set a password of your own.</li>
   </ol>
 
-  <h3>NPort settings</h3>
+  <h4>NPort settings</h4>
   <table>
     <tr><th>Network (LAN, or WLAN)</th><td>a fixed, unused address in <span class="mono">{{ site.cnc.address }}</span>,
       mask <span class="mono">{{ netmask }}</span>, gateway and DNS blank</td></tr>
@@ -108,30 +268,31 @@
       (Moxa's advice for XON/XOFF).</td></tr>
     <tr><th>Operating mode &rarr; Port 1</th><td><strong>TCP Server</strong>, local TCP port <span class="mono">4001</span>
       (W2250A port 2: <span class="mono">4002</span>), max connections 1, TCP alive check <strong>1</strong> min, inactivity time 0</td></tr>
-    <tr><th>Accessible IP (optional)</th><td>only <span class="mono">{{ server_ip }}</span>, the Pi</td></tr>
+    <tr><th>Accessible IP (optional)</th><td>only <span class="mono">{{ server_ip }}</span>, this server</td></tr>
   </table>
   <p class="hint">The baud rate must match in PunchTape too, not just on the NPort and the control: PunchTape paces its sending by it.</p>
 
-  <h3>Flow control: let the NPort do it</h3>
+  <h4>Flow control: let the NPort do it</h4>
   <p>When the control's buffer is full it says stop (XOFF, or by dropping CTS). A FANUC alarms (087) if more than about
     10 characters still arrive after that. With flow control set in the NPort, the NPort stops within a character, right next
-    to the control, however slow the network. The pause then reaches the Pi by itself: the NPort stops taking data, and
+    to the control, however slow the network. The pause then reaches the server by itself: the NPort stops taking data, and
     PunchTape shows <em>paused: the device server isn't taking data</em>.</p>
   <p>If PunchTape did XON/XOFF itself instead, the stop would have to cross the network first: about one more character per
     millisecond of round trip at 9600 baud. Fine on a cable, too slow on a busy Wi-Fi.</p>
   <ul>
     <li><strong>XON/XOFF</strong> (FANUC, Haas): XON/XOFF on the control and the NPort, the usual XON/XOFF null modem cable.</li>
     <li><strong>RTS/CTS</strong>, if the control supports it (Haas: setting 14): uses wires instead of characters, so nothing
-      can be lost or late. Needs RTS/CTS wired through, not jumpered: cable B in <span class="mono">docs/SERIAL-PORTS.md</span>.</li>
+      can be lost or late. Needs RTS/CTS wired through, not jumpered: cable B in
+      <a href="{{ docs }}SERIAL-PORTS.md" target="_blank" rel="noopener">SERIAL-PORTS.md</a>.</li>
   </ul>
   <p class="hint">On Cancel, or when the machine abandons a send, PunchTape reconnects to throw away what it still had queued.
     The NPort may still pass on what it already holds, so reset the control before calling the next program.</p>
 
-  <h3>Cable</h3>
+  <h4>Cable</h4>
   <p>The NPort's DB9 is wired like a PC's (TX pin 3, RX pin 2, ground pin 5), so use the same null modem cable and jumpers as
-    for a USB adapter: see the RS-232 control types in <a href="#controls">section 3</a>.</p>
+    for a USB adapter: see the RS-232 control types in <a href="#controls">section 6</a>.</p>
 
-  <h3>In PunchTape</h3>
+  <h4>In PunchTape</h4>
   <ol>
     <li><a href="{{ url_for('web.machine_new') }}">Add machine</a>: type <em>FANUC RS-232</em> or <em>Other RS-232 control</em>,
       serial connection <em>Serial device server on the CNC network</em>.</li>
@@ -143,14 +304,14 @@
       <span class="mono">(SEND name)</span>.</li>
   </ol>
 
-  <h3>If it doesn't work</h3>
+  <h4>If it doesn't work</h4>
   <table>
     <tr><th>What you see</th><th>Cause</th></tr>
     <tr><td><span class="mono">Cannot open socket://&hellip;</span> &mdash; connection refused; or <em>Port opened</em> then
       <em>socket disconnected</em> over and over</td><td>Port 1 not in TCP Server mode, wrong TCP port,
       or the NPort is still holding an old connection (max connections 1): wait for the alive check, or restart the NPort</td></tr>
     <tr><td><span class="mono">Cannot open socket://&hellip;</span> &mdash; timed out</td><td>NPort not on the CNC network: address, mask,
-      cable or Wi-Fi; or Accessible IP doesn't include the Pi</td></tr>
+      cable or Wi-Fi; or Accessible IP doesn't include this server</td></tr>
     <tr><td>Listening, but nothing arrives, or garbled</td><td>Line settings differ between control, NPort and PunchTape; interface not
       RS-232; cable</td></tr>
     <tr><td>FANUC alarm 087 during a send</td><td>Too many characters after XOFF: flow control not set in the NPort, FIFO not
@@ -158,41 +319,74 @@
     <tr><td>Status stuck on <em>paused: the device server isn't taking data</em></td><td>The control is holding the NPort
       (feed hold, or waiting in DNC mode), or flow control differs between control and NPort: XON/XOFF on one, RTS/CTS on the other</td></tr>
   </table>
-  <p class="hint">If the NPort loses power or Wi-Fi, the Pi notices within about a minute and reconnects by itself when it's back.</p>
-</div>
+  <p class="hint">If the NPort loses power or Wi-Fi, the server notices within about a minute and reconnects by itself when it's back.</p>
+</details>
 
-<div class="card" id="office">
-  <h2>5. Office PCs</h2>
+<details class="card" id="admin">
+  <summary><h2 style="display:inline">8. For the administrator</h2></summary>
+
+  <h3 id="admin-network">Network changes</h3>
+  <p>Changes on the <a href="{{ url_for('web.network') }}">Network</a> page that could cut you off are tried first and undone by
+    themselves unless you press <strong>Confirm</strong> within a couple of minutes, from the new address. Changing the CNC network
+    or the workgroup means entering the new values on every machine's control too.</p>
+
+  <h3>Alert emails</h3>
+  <p><a href="{{ url_for('web.settings') }}">Settings &rarr; Alert emails</a>: the server checks services, disk space, backups,
+    serial ports and its own hardware every 5 minutes, and emails new problems. Press <em>Send a test email</em> after saving.</p>
+
+  <h3 id="updates-help">Software updates</h3>
+  <ul>
+    <li><a href="{{ url_for('web.settings', _anchor='updates') }}">Settings &rarr; Updates</a> shows the version this server runs and
+      the newest one. A banner on every page says when a new version is out.</li>
+    <li><strong>Check now</strong> looks straight away; otherwise the server looks every 15 minutes.</li>
+    <li><strong>Update now</strong> installs the new version. The services restart for about a minute; settings, users, passwords and
+      programs are kept. The button is greyed out while a serial machine is sending or receiving.</li>
+    <li><strong>Install it automatically</strong> at an hour you choose (pick one when the shop is closed). An update never starts while a
+      machine is transferring a program or has a file open; it tries again 15 minutes later.</li>
+    <li>To go back after a bad update: <strong>Install a different version</strong> and pick the one you were on.</li>
+    <li>A server updated from a version before v0.16 shows "the updater isn't set up". Run this once, in the PunchTape folder on
+      the server (usually <span class="mono">/opt/punchtape</span>): <span class="mono">sudo ./host/install-units.sh</span></li>
+    <li>From the command line instead: <span class="mono">sudo ./host/update.sh</span> (newest),
+      <span class="mono">sudo ./host/update.sh v0.15</span> (that version), <span class="mono">./host/update.sh --list</span>.</li>
+  </ul>
+
+  <h3>Backups</h3>
+  <p>Nightly, once set up with <span class="mono">sudo ./host/setup-backup.sh</span>. The Status page warns when the last backup
+    failed or is old. Restoring is described in
+    <a href="{{ docs }}INSTALL.md" target="_blank" rel="noopener">INSTALL.md</a>.</p>
+
+  <h3 id="admin-password">Forgotten admin password</h3>
+  <p>On the server, in the PunchTape folder (usually <span class="mono">/opt/punchtape</span>), run
+    <span class="mono">sudo ./host/reset-admin-password.sh</span> and type a new one.</p>
+
+  <h3 id="admin-shell">Commands on the server</h3>
   <table>
-    <tr><th>Folder</th><td class="mono">\\{{ share_host }}\CNC</td></tr>
-    <tr><th>User name</th><td><span class="mono">{{ server_name }}\&lt;user&gt;</span>, with the
-      <span class="mono">{{ server_name }}\</span> in front</td></tr>
-    <tr><th>Password</th><td>set on <a href="{{ url_for('web.users') }}">Office users</a></td></tr>
+    <tr><th>Turn on name lookup (<span class="mono">CNCSRV</span>)</th><td>set <span class="mono">ENABLE_NMBD=yes</span> in
+      <span class="mono">.env</span> in the PunchTape folder, then <span class="mono">sudo docker compose up -d samba-cnc</span></td></tr>
+    <tr><th>Watch a machine's network traffic</th><td><span class="mono">sudo tcpdump -ni &lt;CNC interface&gt; host &lt;machine IP&gt;</span>
+      (CNC interface: <span class="mono">{{ site.cnc.interface }}</span>; install with <span class="mono">sudo apt-get install -y tcpdump</span>)</td></tr>
+    <tr><th>Restart all services</th><td><span class="mono">sudo docker compose restart</span>, in the PunchTape folder</td></tr>
   </table>
-  <p class="hint">In <em>Map network drive</em>, tick <em>Connect using different credentials</em>. Command prompt:
-    <span class="mono">net use Z: \\{{ share_host }}\CNC /user:{{ server_name }}\&lt;user&gt; * /persistent:yes</span>.
-    Error 1219: run <span class="mono">net use * /delete</span>, then map again.</p>
-</div>
+</details>
 
-<div class="card" id="ghost">
-  <h2>6. Siemens PCU 50: Ghost backup over the network</h2>
+<details class="card" id="ghost">
+  <summary><h2 style="display:inline">9. Siemens PCU 50: Ghost backup over the network</h2></summary>
   <p>The PCU 50's disk backup runs from the <strong>DOS service menu</strong>, not from Windows XP. Its DOS network client
     needs three things XP doesn't:</p>
   <table>
     <tr><th>The DOS client</th><th>Without the fix</th><th>Fix</th></tr>
     <tr><td>finds the server <strong>by name only</strong>; given an IP it looks for a server <em>called</em> that IP</td>
       <td>no answer, it never logs in</td><td>server <span class="mono">CNCSRV</span>, name lookup on</td></tr>
-    <tr><td>speaks only the old <strong>LANMAN</strong> protocols</td><td>the Pi closes the connection at once</td>
+    <tr><td>speaks only the old <strong>LANMAN</strong> protocols</td><td>the server closes the connection at once</td>
       <td rowspan="2">"Allow the DOS network client" on the machine</td></tr>
     <tr><td>logs in with a <strong>LAN Manager</strong> password hash</td><td>login refused</td></tr>
   </table>
 
-  <h3>On the Pi (once)</h3>
+  <h3>On this server (once)</h3>
   <ol>
     <li>Name lookup:
       {% if nmbd_on %}<span class="pill ok">on</span>
-      {% else %}<span class="pill bad">off</span> set <span class="mono">ENABLE_NMBD=yes</span> in the Pi's <span class="mono">.env</span>,
-        then <span class="mono">sudo docker compose up -d samba-cnc</span>{% endif %}</li>
+      {% else %}<span class="pill bad">off</span> the administrator turns it on (<a href="#admin-shell">commands on the server</a>){% endif %}</li>
     <li>On the PCU's machine page: <strong>Edit &rarr; Allow the DOS network client &rarr; Save.</strong>
       {% for p in pcus %}<br><a href="{{ url_for('web.machine_detail', name=p.name) }}">{{ p.label }}</a>:
         {% if p.dos_client %}<span class="pill ok">allowed</span>{% else %}<span class="pill idle">off</span>{% endif %}
@@ -203,21 +397,20 @@
   <table>
     <tr><th>PCU IP / mask</th><td>the <strong>same as in Windows</strong> (the IP saved here), <span class="mono">{{ netmask }}</span></td></tr>
     <tr><th>Server</th><td><span class="mono">CNCSRV</span> &mdash; the name, <strong>not</strong> <span class="mono">{{ server_ip }}</span></td></tr>
-    <tr><th>Share, user, password</th><td>the machine's name and password, e.g.
+    <tr><th>Share, user, password</th><td>the Machine ID and the machine's password, e.g.
       {% if pcus %}<span class="mono">{{ pcus[0].name }}</span>{% else %}<span class="mono">siemens1</span>{% endif %}</td></tr>
     <tr><th>Workgroup / domain</th><td><span class="mono">{{ site.workgroup }}</span>, domain logon <strong>off</strong></td></tr>
     <tr><th>Image file name</th><td>8.3 for DOS, e.g. <span class="mono">PCU50_01.GHO</span></td></tr>
   </table>
 
   <h3>If Ghost doesn't connect</h3>
-  <p>On the Pi: <span class="mono">sudo tcpdump -ni eth1 host &lt;PCU IP&gt;</span> (install with
-    <span class="mono">sudo apt-get install -y tcpdump</span>), then try again.</p>
+  <p>The administrator watches the PCU's traffic on the server (<a href="#admin-shell">tcpdump</a>), then tries again.</p>
   <table>
     <tr><th>What you see</th><th>Cause</th></tr>
     <tr><td>Nothing</td><td>PCU not on the network: cable, link light, IP or mask in the Ghost settings</td></tr>
     <tr><td>Port 137 broadcasts, no answer</td><td>Server not <span class="mono">CNCSRV</span>, name lookup off, or the PCU's IP isn't the one saved here</td></tr>
     <tr><td>Port 139 opens, then closes at once</td><td>"Allow the DOS network client" is off</td></tr>
-    <tr><td>Port 139, then a login error</td><td>Password, or user isn't the machine name: see <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; samba-cnc</td></tr>
+    <tr><td>Port 139, then a login error</td><td>Password, or user isn't the Machine ID: see <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; samba-cnc</td></tr>
   </table>
 
   <h3>Limitations</h3>
@@ -225,31 +418,33 @@
     <li><strong>Weak security.</strong> LAN Manager is easily cracked. Only this machine's login accepts it, only from its IP,
       only on the CNC switch. Turn it off when you aren't taking backups.</li>
     <li>Passwords aren't case-sensitive for the DOS client (Windows XP's still are). At most 14 characters.</li>
-    <li>Name lookup is a broadcast. A plain switch between the PCU and the Pi is fine: it passes broadcasts on
+    <li>Name lookup is a broadcast. A plain switch between the PCU and the server is fine: it passes broadcasts on
       without needing to understand them. A router, or a managed switch that puts them on different VLANs or isolates
       ports, blocks it. Workaround: an <span class="mono">LMHOSTS</span> entry <span class="mono">{{ server_ip }} CNCSRV</span>
       in the DOS network client (untested).</li>
     <li>Backup over the network has been proven on a real PCU 50. <strong>Restore over the network hasn't been tried.</strong></li>
     <li>Images land in the machine's folder, so office users can see them; deleted images stay in the recycle folder until it is emptied.</li>
   </ul>
-</div>
+</details>
 
-<div class="card" id="trouble">
-  <h2>7. When something doesn't connect</h2>
-  <table>
-    <tr><th>Symptom</th><th>Where to look</th></tr>
-    <tr><td>A machine can't connect</td><td><a href="{{ url_for('web.dashboard') }}">Status</a> (reachable? connected?), then
-      <a href="{{ url_for('web.logs') }}">Logs</a> &rarr; <span class="mono">samba-cnc</span> or <span class="mono">ftp-cnc</span>
-      for login errors from its IP. Check the control's settings against its setup sheet.</td></tr>
-    <tr><td>Haas Classic: alarm 971 at power-up, or never connects</td><td>The control still has an old office server name or DNS.
-      Remote Server Name <span class="mono">{{ server_ip }}</span>, gateway <span class="mono">{{ server_ip }}</span>, DNS blank.</td></tr>
-    <tr><td>Office PC: login refused</td><td>Enter the user as <span class="mono">{{ server_name }}\&lt;user&gt;</span>.
-      Error 1219: <span class="mono">net use * /delete</span>, then map again.</td></tr>
-    <tr><td>Serial machine: nothing received, or garbled</td><td>Logs &rarr; DNC activity; cable (null modem, jumpers),
-      line settings on both sides; Fanuc alarm 086 = DR signal off (missing CNC-side jumpers).</td></tr>
-    <tr><td>FOCAS: "cannot connect (code -16)"</td><td>CNC IP and cable, FOCAS2 enabled on port 8193.</td></tr>
-    <tr><td>Locked out after a network change</td><td>Wait 2 minutes: unconfirmed changes revert by themselves.</td></tr>
-    <tr><td>Admin password forgotten</td><td>On the Pi: <span class="mono">sudo ./host/reset-admin-password.sh</span></td></tr>
-  </table>
-</div>
+<details class="card" id="about">
+  <summary><h2 style="display:inline">10. About PunchTape</h2></summary>
+  <p>PunchTape is open source. The full documentation, including installation, the shop-floor runbook and serial cable wiring,
+    is on GitHub: <a href="https://github.com/FaceMill/punchtape/tree/main/docs" target="_blank" rel="noopener">github.com/FaceMill/punchtape/docs</a>.
+    The version this server runs is on <a href="{{ url_for('web.settings', _anchor='updates') }}">Settings &rarr; Updates</a>.</p>
+</details>
+
+<script>
+// A link to a section inside a closed <details> opens it, here and from other pages.
+(function () {
+  function openTarget() {
+    const el = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (!el) return;
+    for (let d = el; d; d = d.parentElement) if (d.tagName === "DETAILS") d.open = true;
+    el.scrollIntoView();
+  }
+  window.addEventListener("hashchange", openTarget);
+  openTarget();
+})();
+</script>
 {% endblock %}

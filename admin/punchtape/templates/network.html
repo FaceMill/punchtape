@@ -8,7 +8,7 @@
   <p class="muted">Currently: {{ (ifaces.get(site.office.interface) or {}).get('addresses', []) | join(', ') or 'no address' }}.
     Your computer: <span class="mono">{{ client_ip }}</span>.</p>
   {% if site.office.hotspot %}
-  <p><span class="pill ok">setup hotspot</span> The Pi is a Wi-Fi access point and this is the office side.
+  <p><span class="pill ok">setup hotspot</span> The server is a Wi-Fi access point and this is the office side.
     Join the Wi-Fi network <strong class="mono">{{ site.office.hotspot_ssid }}</strong> (password under
     <a href="{{ url_for('web.settings') }}">Settings</a>), then open
     <span class="mono">https://10.42.0.1:8443</span>. The office share is <span class="mono">\\10.42.0.1\CNC</span>.</p>
@@ -46,18 +46,19 @@
 <div class="card">
   <h2>CNC network <span class="mono muted">{{ site.cnc.interface }}</span></h2>
   <p class="muted">Isolated machine network on the dedicated switch. No gateway. Never routed to the office.</p>
-  <form method="post" action="{{ url_for('web.network_cnc') }}">
+  <form method="post" action="{{ url_for('web.network_cnc') }}" onsubmit="return confirmChanged(this,
+        'Change the CNC network? Every machine whose address changes stops connecting until you enter its new settings on the control.')">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label for="cnc_address">Pi address / prefix</label>
+    <label for="cnc_address">Server address / prefix</label>
     <input type="text" id="cnc_address" name="address" value="{{ site.cnc.address }}">
     {% if site.machines %}
     <label>Machine addresses</label>
     <table style="max-width:520px">
       {% for m in site.machines if m.ip %}
-      <tr><td>{{ m.label }}</td><td><input type="text" name="ip_{{ m.name }}" value="{{ m.ip }}"></td></tr>
+      <tr><td><label for="ip_{{ m.name }}" style="margin:0;font-weight:400;font-size:15px">{{ m.label }}</label></td><td><input type="text" id="ip_{{ m.name }}" name="ip_{{ m.name }}" value="{{ m.ip }}"></td></tr>
       {% endfor %}
     </table>
-    <div class="hint">To move to a different subnet, change the Pi's address and every machine address together.
+    <div class="hint">To move to a different subnet, change the server's address and every machine address together.
       Then update the settings on each machine.</div>
     {% endif %}
     <div class="actions"><button>Save CNC network</button></div>
@@ -66,11 +67,21 @@
 
 <div class="card">
   <h2>Workgroup</h2>
-  <form method="post" action="{{ url_for('web.network_general') }}">
+  <p class="muted">Network-share machines (Haas, Siemens and others) log in with this name. The machine-side file
+    server restarts when you change it, and every network-share machine needs the new name entered on its control.</p>
+  <form method="post" action="{{ url_for('web.network_general') }}" onsubmit="return confirmChanged(this,
+        'Change the workgroup? Network-share machines stop logging in until the new name is entered on each control.')">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label for="workgroup">Workgroup / domain name used by the machines</label>
     <input type="text" id="workgroup" name="workgroup" value="{{ site.workgroup }}" maxlength="15">
     <div class="actions"><button>Save</button></div>
   </form>
 </div>
+<script>
+// Ask only when something actually changed: saving the same values is harmless.
+function confirmChanged(form, msg) {
+  const changed = [...form.querySelectorAll("input[type=text]")].some(i => i.value.trim() !== i.defaultValue.trim());
+  return !changed || confirm(msg);
+}
+</script>
 {% endblock %}

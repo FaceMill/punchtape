@@ -5,14 +5,17 @@
 <div class="actions" style="margin-top:0;margin-bottom:12px">
   <a class="btn {{ '' if name == 'dnc' else 'secondary' }}" href="{{ url_for('web.logs', c='dnc') }}">DNC activity</a>
   {% for s in services %}
-  <a class="btn {{ '' if s == name else 'secondary' }}" href="{{ url_for('web.logs', c=s) }}">{{ s }}</a>
+  <a class="btn {{ '' if s == name else 'secondary' }}" href="{{ url_for('web.logs', c=s) }}" title="{{ s }}">{{ service_labels.get(s, s) }}</a>
   {% endfor %}
 </div>
 {% if name == 'dnc' %}
 <div class="card">{% set show_machine = true %}{% include "_events.html" %}</div>
 <p class="hint">Serial DNC requests, sends, receives and port errors (newest 1000).</p>
 {% else %}
-<pre class="log">{{ text }}</pre>
-<p class="hint">Last 300 lines. Failed CNC logins show up in <span class="mono">samba-cnc</span> and <span class="mono">ftp-cnc</span>.</p>
+<h2>{{ service_labels.get(name, name) }} <span class="mono muted" style="font-weight:400">{{ name }}</span></h2>
+<pre class="log" id="log">{{ text }}</pre>
+<div class="actions"><button class="secondary" onclick="location.reload()">Refresh</button></div>
+<p class="hint">Last 300 lines, newest at the bottom. Failed machine logins show up in Machine file sharing and Machine FTP.</p>
+<script>const log = document.getElementById("log"); log.scrollTop = log.scrollHeight;</script>
 {% endif %}
 {% endblock %}

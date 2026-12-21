@@ -49,12 +49,26 @@ check("Restore over the network hasn&#39;t been tried" in html or "Restore over 
       "Ghost: limitations")
 check("alarm 971" in html and "reset-admin-password.sh" in html, "troubleshooting table")
 nport = html.split('id="nport"')[1].split('id="office"')[0]
-check('href="#nport"' in html and "4. Serial machines over the network" in nport, "NPort section, in the contents")
+check('href="#nport"' in html and "Serial device server: Moxa NPort" in nport, "NPort section, in the contents")
 check("TCP Server" in nport and "4001" in nport and "4002" in nport and "Flow control <strong>XON/XOFF</strong>" in nport and "<strong>Device server handles it</strong>" in nport
       and "FIFO <strong>Disable</strong>" in nport, "NPort settings table")
 check("only <span class=\"mono\">192.168.50.1</span>" in nport and "255.255.255.0" in nport, "NPort section uses this Pi's values")
-check("5. Office PCs" in html and "6. Siemens PCU 50" in html and "7. When something" in html
-      and 'href="#ghost">section 6' in html, "later sections renumbered")
+order = [html.index(f'id="{i}"') for i in ("everyday", "office", "status", "trouble", "setup-ref", "controls",
+                                             "serial-hw", "admin", "ghost", "about")]
+check(order == sorted(order), "sections in order: everyday use first, setup and reference after")
+check("1. Loading and saving programs" in html and "2. Office PCs" in html and "4. When something" in html
+      and "9. Siemens PCU 50" in html and 'href="#ghost">section 9' in html, "sections numbered")
+check("(SEND NEWEST)" in html and "(SEND O1234)" in html, "everyday use: call program incl. SEND NEWEST")
+check(".recycle" in html and "Hidden items" in html, "everyday use: getting a deleted file back")
+check("Rescan" in html and "Use</strong>" in html, "USB adapters: Rescan and Use")
+check('id="updates-help"' in html and "Update now" in html and "install-units.sh" in html, "admin: software updates")
+check('<details class="card" id="admin">' in html and "docker compose" in html.split('id="admin"')[1],
+      "shell commands only in the collapsed administrator section")
+own = html.split('id="controls"')[0] + html.split('id="serial-hw"')[1]   # minus the shared per-control steps
+check("the Pi" not in own and "this Pi" not in own, "says 'the server', not 'the Pi'")
+check("github.com/FaceMill/punchtape/blob/main/docs/SERIAL-PORTS.md" in html and "docs/SERIAL-PORTS.md</span>" not in own,
+      "docs linked on GitHub, not as bare file names")
+check("d.open = true" in html, "links into a collapsed section open it")
 
 site = config.load()
 config.find_machine(site, "siemens1")["dos_client"] = True

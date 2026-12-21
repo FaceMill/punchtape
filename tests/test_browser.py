@@ -57,7 +57,7 @@ with sync_playwright() as p:
 
     # serial DNC page: live status and a send with progress
     page.goto(BASE + "/machines/fanuc3")
-    expect(page.locator("#dnc-badge")).to_have_text(re.compile("idle|sending|waiting"), timeout=5000)
+    expect(page.locator("#dnc-badge")).to_have_text(re.compile("listening|sending|about to send"), timeout=5000)
     check(True, "DNC status badge filled in by polling")
     row = page.locator("#programs tr", has_text="O0100.NC")
     row.locator("input[name=delay]").fill("0")

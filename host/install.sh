@@ -157,13 +157,9 @@ nft -f /etc/nftables.conf
 
 docker compose up -d
 
-# Backups (nightly; reports "not configured" until host/setup-backup.sh is run) and
-# the host health snapshot (every 5 minutes) shown on the admin page.
-for unit in punchtape-backup.service punchtape-backup.timer punchtape-health.service punchtape-health.timer; do
-    sed "s|@PROJECT_DIR@|$PROJECT_DIR|g" "host/systemd/$unit" > "/etc/systemd/system/$unit"
-done
-systemctl daemon-reload
-systemctl enable --now punchtape-health.timer punchtape-backup.timer
+# Backups (nightly; reports "not configured" until host/setup-backup.sh is run), the
+# host health snapshot (every 5 minutes) and the updater behind Settings -> Updates.
+./host/install-units.sh
 python3 host/health.py || true
 host/backup.sh || true
 

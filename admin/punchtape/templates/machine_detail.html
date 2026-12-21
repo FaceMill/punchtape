@@ -20,23 +20,25 @@
     · {{ s.baud }} baud {{ s.data_bits }}{{ s.parity }}{{ s.stop_bits }} · flow {{ s.flow }} · send delay {{ s.send_delay | round(1) }} s
     · programs: <span class="mono">{{ m.name }}/</span> · received: <span class="mono">{{ m.name }}/received/</span></p>
   <div class="actions" style="margin-top:0">
-    <form method="post" action="{{ url_for('web.dnc_cancel', name=m.name) }}" class="inline">
+    <form method="post" action="{{ url_for('web.dnc_cancel', name=m.name) }}" class="inline"
+          onsubmit="return confirm('Stop sending? The machine stops getting the program; reset the control before calling the next one.')">
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="danger">Cancel send</button></form>
-    <form method="post" action="{{ url_for('web.dnc_restart', name=m.name) }}" class="inline">
+    <form method="post" action="{{ url_for('web.dnc_restart', name=m.name) }}" class="inline"
+          onsubmit="return confirm('Restart the serial port? A send in progress stops.')">
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Restart port</button></form>
   </div>
   <p class="hint">The machine requests a program by punching a small program containing <span class="mono">(SEND O1234)</span>
-    (a file name, a name without extension, a program number, or <span class="mono">NEWEST</span> for the most recently saved file). After the send delay, the Pi streams the file.
+    (a file name, a name without extension, a program number, or <span class="mono">NEWEST</span> for the most recently saved file). After the send delay, the server streams the file.
     Anything else the machine punches is saved to <span class="mono">received/</span>. To abort, reset the control and call again,
     or press Cancel send.</p>
 </div>
 
-<div class="card">
+<div class="card noprint">
   <h2>Programs <span class="muted" style="font-weight:400">({{ m.name }}/)</span></h2>
   {{ upload_form(m) }}
-  <input type="text" placeholder="Filter files..." class="noprint" oninput="filterTable(this, 'programs')" style="margin-bottom:8px">
+  <input type="text" placeholder="Filter files..." aria-label="Filter files" oninput="filterTable(this, 'programs')" style="margin-bottom:8px">
   <table id="programs">
-    <tr><th>File</th><th>Size</th><th>Modified</th><th></th></tr>
+    <tr><th>File</th><th>Size</th><th>Modified</th><th style="text-align:right">{% if running %}Send after (seconds){% endif %}</th></tr>
     {% for f in programs %}
     <tr>
       <td class="mono"><a href="{{ url_for('web.file_view', name=m.name, folder='programs', file=f.name) }}">{{ f.name }}</a></td>
@@ -47,7 +49,7 @@
         <form method="post" action="{{ url_for('web.dnc_send', name=m.name) }}" class="inline">
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="filename" value="{{ f.name }}">
-          <input type="text" name="delay" value="{{ s.send_delay | round(1) }}" style="width:52px" title="Delay before sending (s)"> s
+          <input type="text" name="delay" value="{{ s.send_delay | round(1) }}" inputmode="decimal" style="width:60px" aria-label="Seconds before sending {{ f.name }}"> s
           <button class="secondary">Send</button>
         </form>
         {% endif %}
@@ -55,13 +57,15 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="muted">No programs yet. Office users can drop them into <span class="mono">\\&lt;pi&gt;\CNC\{{ m.name }}</span>.</td></tr>
+    <tr><td colspan="4" class="muted">No programs yet. Upload one above, or copy it into
+      <span class="mono">\\{{ share_host }}\CNC\{{ m.name }}</span> from an office PC.</td></tr>
     {% endfor %}
   </table>
-  {% if not running %}<p class="hint">The port is disabled, so sending is off. Enable it in the machine's settings.</p>{% endif %}
+  {% if not running %}<p class="hint">The serial port is off, so sending is off.
+    <a href="{{ url_for('web.machine_edit', name=m.name) }}">Edit this machine</a> and tick "Port on".</p>{% endif %}
 </div>
 
-<div class="card">
+<div class="card noprint">
   <h2>Received <span class="muted" style="font-weight:400">({{ m.name }}/received/, newest 50)</span></h2>
   <table>
     <tr><th>File</th><th>Size</th><th>Received</th><th></th></tr>
@@ -70,12 +74,12 @@
       <td>{{ '{:,}'.format(f.size) }} B</td><td>{{ f.mtime | int | timestamp }}</td>
       <td style="text-align:right">{{ delete_button(m, 'received', f.name) }}</td></tr>
     {% else %}
-    <tr><td colspan="3" class="muted">Nothing received yet</td></tr>
+    <tr><td colspan="4" class="muted">Nothing received yet. Programs punched out at the machine appear here.</td></tr>
     {% endfor %}
   </table>
 </div>
 
-<div class="card">
+<div class="card noprint">
   <h2>Activity</h2>
   {% include "_events.html" %}
 </div>
@@ -100,8 +104,8 @@
     Send to CNC writes into the folder shown here.</p>
 </div>
 
-<div class="card">
-  <h2>Programs on the Pi <span class="muted" style="font-weight:400">({{ m.name }}/)</span></h2>
+<div class="card noprint">
+  <h2>Programs <span class="muted" style="font-weight:400">({{ m.name }}/)</span></h2>
   {{ upload_form(m) }}
   <table>
     <tr><th>File</th><th>Size</th><th>Modified</th><th></th></tr>
@@ -122,7 +126,8 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="muted">No programs yet. Office users can drop them into <span class="mono">\\&lt;pi&gt;\CNC\{{ m.name }}</span>.</td></tr>
+    <tr><td colspan="4" class="muted">No programs yet. Upload one above, or copy it into
+      <span class="mono">\\{{ share_host }}\CNC\{{ m.name }}</span> from an office PC.</td></tr>
     {% endfor %}
   </table>
   <p class="hint">Programs must start with an O-number (O1–O9999). On controls with program folders, O-numbers up to
@@ -130,7 +135,7 @@
     Line endings are converted for the CNC. Without "replace", sending a program that already exists on the CNC is refused.</p>
 </div>
 
-<div class="card">
+<div class="card noprint">
   <h2>Read from CNC <span class="muted" style="font-weight:400">({{ m.name }}/received/, newest 50)</span></h2>
   <table>
     <tr><th>File</th><th>Size</th><th>Saved</th><th></th></tr>
@@ -139,12 +144,12 @@
       <td>{{ '{:,}'.format(f.size) }} B</td><td>{{ f.mtime | int | timestamp }}</td>
       <td style="text-align:right">{{ delete_button(m, 'received', f.name) }}</td></tr>
     {% else %}
-    <tr><td colspan="3" class="muted">Nothing read yet</td></tr>
+    <tr><td colspan="4" class="muted">Nothing read yet. Press Read next to a program in CNC memory to save a copy here.</td></tr>
     {% endfor %}
   </table>
 </div>
 
-<div class="card">
+<div class="card noprint">
   <h2>Activity</h2>
   {% include "_events.html" %}
 </div>
@@ -260,8 +265,8 @@ loadCnc();
     {{ status_poll.focas_interval }} s. Programs move over FTP; FOCAS is only used to read the status.</p>{% endif %}
 </div>
 {% endif %}
-<div class="card">
-  <h2>Files in this machine's folder</h2>
+<div class="card noprint">
+  <h2>Programs <span class="muted" style="font-weight:400">({{ m.name }}/)</span></h2>
   {{ upload_form(m) }}
   <table>
     <tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr>
@@ -273,15 +278,15 @@ loadCnc();
       <td style="text-align:right">{{ delete_button(m, 'programs', f.name) }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="3" class="muted">No files yet. Office users can drop programs into
-      <span class="mono">\\&lt;pi&gt;\CNC\{{ m.name }}</span>.</td></tr>
+    <tr><td colspan="4" class="muted">No programs yet. Upload one above, or copy it into
+      <span class="mono">\\{{ share_host }}\CNC\{{ m.name }}</span> from an office PC.</td></tr>
     {% endfor %}
   </table>
 </div>
 {% endif %}
 
 <div class="card">
-  <h2>Settings for the machine</h2>
+  <h2>Enter these on the control</h2>
   <table>
     {% if proto in ('smb', 'ftp', 'focas') %}
     <tr><th>Machine IP address</th><td class="mono">{{ m.ip }}</td></tr>
@@ -292,7 +297,7 @@ loadCnc();
     {% else %}
     <tr><th>Default gateway / router</th><td class="mono">(blank / 0.0.0.0)</td></tr>
     {% endif %}
-    <tr><th>Server (Pi) address</th><td class="mono">{{ server_ip }}</td></tr>
+    <tr><th>Server address</th><td class="mono">{{ server_ip }}</td></tr>
     {% endif %}
     {% if proto == 'smb' %}
     <tr><th>Share name</th><td class="mono">{{ m.name }}</td></tr>
@@ -302,7 +307,7 @@ loadCnc();
     <tr><th>Domain / workgroup</th><td class="mono">{{ site.workgroup }}</td></tr>
     {% elif proto == 'focas' %}
     <tr><th>FOCAS2 / Ethernet port</th><td class="mono">{{ m.focas.port }}</td></tr>
-    <tr><th>Login</th><td>None. The Pi connects to the CNC.</td></tr>
+    <tr><th>Login</th><td>None. The server connects to the CNC.</td></tr>
     {% elif proto == 'ftp' %}
     <tr><th>FTP port</th><td class="mono">21</td></tr>
     <tr><th>User name</th><td class="mono">{{ m.name }}</td></tr>
@@ -337,7 +342,7 @@ loadCnc();
     <li>Share <span class="mono">{{ m.name }}</span>, user <span class="mono">{{ m.name }}</span> and the password above,
       workgroup/domain <span class="mono">{{ site.workgroup }}</span>, no domain logon.</li>
   </ol>
-  <p class="hint">Finding <span class="mono">CNCSRV</span> by name needs <span class="mono">ENABLE_NMBD=yes</span> in the Pi's
+  <p class="hint">Finding <span class="mono">CNCSRV</span> by name needs <span class="mono">ENABLE_NMBD=yes</span> in the server's
     <span class="mono">.env</span>. Turn the DOS client off again (Edit) when you don't need backups.</p>
   {% else %}
   <p>The DOS network client used by the service menu's Ghost backup is <strong>off</strong>. To back up over the network,
@@ -364,11 +369,12 @@ function filterTable(input, id) {
 (function () {
   const badge = document.getElementById("dnc-badge"), detail = document.getElementById("dnc-detail"),
         prog = document.getElementById("dnc-progress"), cd = document.getElementById("dnc-countdown");
-  const cls = {idle: "ok", sending: "ok", waiting: "ok", receiving: "ok", error: "bad", disabled: "idle", stopped: "idle", starting: "idle"};
+  const states = {{ serial_states | tojson }};
   let last = null;
   function show(st) {
-    badge.textContent = st.state;
-    badge.className = "pill " + (cls[st.state] || "idle");
+    const lab = states[st.state] || [st.state, "idle"];
+    badge.textContent = lab[0];
+    badge.className = "pill " + lab[1];
     detail.textContent = st.detail || "";
     prog.hidden = !(st.state === "sending" && st.total);
     prog.max = st.total || 1; prog.value = st.sent || 0;

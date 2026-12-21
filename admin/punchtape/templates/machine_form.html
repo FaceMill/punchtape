@@ -15,6 +15,7 @@
 
     <label for="label">Display name</label>
     <input type="text" id="label" name="label" value="{{ m.label }}" placeholder="e.g. Haas VF-2 (bay 3)">
+    <div class="hint">Optional. Shown on every page and on the setup sheet.</div>
 
     <label for="type">Control type</label>
     <select id="type" name="type">
@@ -49,18 +50,19 @@
           (<span class="mono">/dev/serial/by-id/...</span> or a <span class="mono">/dev/cnc-*</span> udev name) is
           filled in, so the port stays the same after a reboot or replug. FTDI-chip adapters are the most reliable for DNC.</div>
       </div>
-      <label><input type="checkbox" name="serial_enabled" {{ 'checked' if serial.enabled }}> Enabled (listen on the port)</label>
+      <label><input type="checkbox" name="serial_enabled" {{ 'checked' if serial.enabled }}> Port on (listen for program requests and receive punched programs)</label>
     </div>
 
     <div data-show="smb ftp focas serial-tcp">
       <label for="ip" id="ip-label">IP address on the CNC network</label>
       <input type="text" id="ip" name="ip" value="{{ m.ip }}">
-      <div class="hint">Must be inside {{ site.cnc.address }} (the Pi's CNC-side address).</div>
+      <div class="hint">A free address on the CNC network ({{ site.cnc.address }}; that one is the server itself).
+        {% if new %}The suggested address is free. {% endif %}If the control already has an address on this network, enter that.</div>
     </div>
 
     <div data-show="serial-tcp">
       <label for="serial_tcp_port">Device server TCP port</label>
-      <input type="text" id="serial_tcp_port" name="serial_tcp_port" value="{{ serial.tcp_port }}" style="max-width:120px">
+      <input type="text" id="serial_tcp_port" name="serial_tcp_port" value="{{ serial.tcp_port }}" inputmode="numeric" style="max-width:120px">
       <div class="hint">Set the device server's port to "TCP Server" (raw) mode, and set its serial settings to match those below.
         Recommended: flow control <em>Device server handles it</em> below, with XON/XOFF (or RTS/CTS) and FIFO disabled in the
         device server, so it stops at once when the control pauses, however slow the network. <a href="{{ url_for('web.help_page') }}#nport">Help</a></div>
@@ -71,8 +73,8 @@
       <div class="actions" style="margin-top:0">
         {% for key, label in [('baud', 'Baud'), ('data_bits', 'Data bits'), ('parity', 'Parity'), ('stop_bits', 'Stop bits'), ('flow', 'Flow control')] %}
         <div>
-          <div class="hint">{{ label }}</div>
-          <select name="serial_{{ key }}" style="width:auto">
+          <label for="serial_{{ key }}" style="margin-top:0">{{ label }}</label>
+          <select id="serial_{{ key }}" name="serial_{{ key }}" style="width:auto">
             {% for v in serial_choices[key] %}
             <option value="{{ v }}" {{ 'selected' if v == serial[key] }}>{{ {'E': 'Even', 'N': 'None', 'O': 'Odd', 'M': 'Mark', 'S': 'Space', 'xonxoff': 'XON/XOFF (software)', 'rtscts': 'RTS/CTS (hardware)', 'dsrdtr': 'DSR/DTR (hardware)', 'none': 'None', 'device': 'Device server handles it (XON/XOFF or RTS/CTS set in the device server)'}.get(v, v) }}</option>
             {% endfor %}
@@ -80,7 +82,8 @@
         </div>
         {% endfor %}
       </div>
-      <div class="hint">Typical FANUC: 4800 or 9600 baud, 7 data bits, even parity, 2 stop bits, XON/XOFF, ISO code.</div>
+      <div class="hint">Typical FANUC: 4800 or 9600 baud, 7 data bits, even parity, 2 stop bits, XON/XOFF, ISO code.
+        Typical Haas: 9600 to 115200 baud, 7 data bits, even parity, 1 stop bit, XON/XOFF.</div>
 
       <label>Timing</label>
       <div class="actions" style="margin-top:0">
@@ -89,13 +92,13 @@
              ('line_delay_ms', 'Line delay (ms)', '1', 'Pause after every line. Leave at 0 unless the machine overruns'),
              ('receive_timeout', 'Receive timeout (s)', '0.5', 'Silence that ends a punch without a closing %'),
              ('pause_timeout', 'Pause timeout (min)', '1', 'Abort a send paused by XOFF/CTS this long (0 = wait forever). A long M00 stop counts too')] %}
-        <div title="{{ hint }}">
-          <div class="hint">{{ label }}</div>
-          <input type="text" name="serial_{{ key }}" value="{{ serial[key] }}" style="max-width:110px">
+        <div style="max-width:230px">
+          <label for="serial_{{ key }}" style="margin-top:0">{{ label }}</label>
+          <input type="text" id="serial_{{ key }}" name="serial_{{ key }}" value="{{ serial[key] }}" inputmode="decimal" style="max-width:110px">
+          <div class="hint">{{ hint }}</div>
         </div>
         {% endfor %}
       </div>
-      <div class="hint">Hover a field for what it does.</div>
 
       <label for="serial_excluded_ext">Skip file types</label>
       <input type="text" id="serial_excluded_ext" name="serial_excluded_ext" value="{{ serial.excluded_ext }}" placeholder="e.g. bak, txt">
@@ -105,34 +108,34 @@
     <div data-show="ftp-fanuc">
       <label><input type="checkbox" id="focas_status" name="focas_status" {{ 'checked' if focas_status_only(m) }}>
         Also show this control's live status over FOCAS</label>
-      <div class="hint">Read-only: mode, run state, alarms and the active program on the dashboard. Programs
+      <div class="hint">Read-only: mode, run state, alarms and the active program on the Status page. Programs
         still move over FTP. Needs FOCAS2/Ethernet on the control (port 8193 by default).</div>
     </div>
 
     <div data-show="focas focas-status">
       <label>FOCAS connection</label>
       <div class="actions" style="margin-top:0">
-        <div><div class="hint">TCP port</div>
-          <input type="text" name="focas_port" value="{{ focas.port }}" style="max-width:90px"></div>
-        <div><div class="hint">Timeout (s)</div>
-          <input type="text" name="focas_timeout" value="{{ focas.timeout }}" style="max-width:70px"></div>
+        <div><label for="focas_port" style="margin-top:0">TCP port</label>
+          <input type="text" id="focas_port" name="focas_port" value="{{ focas.port }}" inputmode="numeric" style="max-width:90px"></div>
+        <div><label for="focas_timeout" style="margin-top:0">Timeout (s)</label>
+          <input type="text" id="focas_timeout" name="focas_timeout" value="{{ focas.timeout }}" inputmode="decimal" style="max-width:70px"></div>
       </div>
       <div data-show="focas">
       <label><input type="checkbox" name="focas_replace" {{ 'checked' if focas.replace }}>
         Sending replaces a program with the same O-number by default</label>
       <label><input type="checkbox" name="focas_poll" {{ 'checked' if focas.poll }}>
-        Show this control's live status on the dashboard</label>
+        Show this control's live status on the Status page</label>
       <div class="hint">Turn this off if the control runs short of FOCAS connections &mdash; transfers
         keep working either way.</div>
-      <div class="hint">The Pi connects to the CNC; no login is needed. The CNC needs FOCAS2/Ethernet enabled (port 8193 by default).</div>
+      <div class="hint">The server connects to the CNC; no login is needed. The CNC needs FOCAS2/Ethernet enabled (port 8193 by default).</div>
       </div>
     </div>
 
     <div data-show="smb ftp">
       <label for="password">Password the machine logs in with</label>
       <input type="text" id="password" name="password" value="" maxlength="14" autocomplete="off">
-      <div class="hint">{{ 'Leave blank to generate one.' if new else 'Leave blank to keep the current password.' }}
-        Max 14 characters; older controls may have limits, so keep it simple.</div>
+      <div class="hint">{{ 'Leave blank to generate one (capitals and digits, which every control can type).' if new else 'Leave blank to keep the current password.' }}
+        If you type your own: up to 14 characters, no spaces. A Haas Classic keyboard can only type capitals and digits.</div>
     </div>
 
     <div data-show-type="siemens-840d-pcu50">
@@ -143,6 +146,8 @@
         Passwords are not case-sensitive for this client.</div>
     </div>
 
+    <div class="hint" data-show="smb ftp">Saving restarts the machines' file server for a few seconds. A machine loading
+      a file over the network at that moment can be interrupted, and a Haas Classic may need its network device selected again.</div>
     <div class="actions">
       <button>{{ 'Add machine' if new else 'Save changes' }}</button>
       <a class="btn secondary" href="{{ url_for('web.machines') if new else url_for('web.machine_detail', name=m.name) }}">Cancel</a>
@@ -154,7 +159,7 @@
 <div class="card">
   <h2>Remove machine</h2>
   <p>Removes the machine's login and its firewall access. Its folder and files are moved to
-    <span class="mono">.removed/</span> on the Pi, not deleted.</p>
+    <span class="mono">.removed/</span> on the server, not deleted.</p>
   <form method="post" action="{{ url_for('web.machine_delete', name=m.name) }}"
         data-msg="Remove {{ m.label }}?" onsubmit="return confirm(this.dataset.msg)">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -166,10 +171,10 @@
 <script>
 (function () {
   const hints = {
-    smb: "The machine maps a network drive on the Pi (SMB1 for old controls; newer ones use SMB2/3 automatically).",
-    ftp: "The machine logs in to the Pi's FTP server and is locked to its own folder.",
-    focas: "The Pi reads and writes programs directly in CNC memory over Ethernet (FANUC FOCAS). Send and read from this machine's page.",
-    serial: "The Pi listens on the serial port all the time. The machine requests a program by punching (SEND name); anything else it punches is saved."
+    smb: "The machine maps a network drive on the server (SMB1 for old controls; newer ones use SMB2/3 automatically).",
+    ftp: "The machine logs in to the server's FTP server and is locked to its own folder.",
+    focas: "The server reads and writes programs directly in CNC memory over Ethernet (FANUC FOCAS). Send and read from this machine's page.",
+    serial: "The server listens on the serial port all the time. The machine requests a program by punching (SEND name); anything else it punches is saved."
   };
   const type = document.getElementById("type");
   const transport = document.getElementById("serial_transport");
@@ -195,6 +200,14 @@
     document.getElementById("ip-label").textContent =
       proto === "serial" ? "Device server IP address on the CNC network" : "IP address on the CNC network";
     document.getElementById("protocol-hint").textContent = hints[proto];
+    // Only the flow-control choices that work with this connection: hardware lines need a USB adapter,
+    // "device server handles it" needs a device server.
+    const flow = document.getElementById("serial_flow");
+    [...flow.options].forEach(o => {
+      o.hidden = o.disabled = transport.value === "usb" ? o.value === "device" : ["rtscts", "dsrdtr"].includes(o.value);
+    });
+    if (flow.selectedOptions[0] && flow.selectedOptions[0].disabled)
+      flow.value = transport.value === "usb" ? "xonxoff" : "device";
   }
   type.addEventListener("change", update);
   transport.addEventListener("change", update);
@@ -217,8 +230,8 @@
     table.replaceChildren();
     summary.textContent = list.length
       ? list.length + " USB serial adapter" + (list.length === 1 ? "" : "s") + " found."
-      : "No USB serial adapters found. Plug one in and press Rescan. If it still doesn't appear, the server " +
-        "can't see it: check it with dmesg (see SERIAL-PORTS.md, step 3).";
+      : "No USB serial adapters found. Plug one in and press Rescan. If it still doesn't appear, try another USB " +
+        "port or cable; the adapter may be faulty (Help → Serial hardware).";
     list.forEach(a => {
       const tr = el("tr");
       const use = el("button", a.path === device.value ? "Selected" : "Use", "secondary");

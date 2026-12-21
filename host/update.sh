@@ -197,6 +197,9 @@ nft -c -f /etc/nftables.conf
 APPLYING=1
 nft -f /etc/nftables.conf
 docker compose up -d --force-recreate --remove-orphans
+# The new version's timers and the updater behind Settings -> Updates. A separate script,
+# so it is the checked-out version that runs, not the one this shell started with.
+./host/install-units.sh || echo "Warning: could not refresh the systemd units; run sudo ./host/install-units.sh" >&2
 trap - ERR
 
 echo

@@ -63,12 +63,12 @@
   <li>FTP TRANSFER (host) screen, connection 1: Host name <span class="mono">{{ server_ip }}</span>, Port 21,
     User <span class="mono">{{ m.name }}</span>, Password as above, Login folder blank.</li>
   {% if t == 'fanuc-dataserver' %}
-  <li>Data Server settings: set the data server mode to <strong>FTP</strong> mode, so the Data Server works directly on the Pi's folder.</li>
+  <li>Data Server settings: set the data server mode to <strong>FTP</strong> mode, so the Data Server works directly on the server's folder.</li>
   <li>Parameter 20 (I/O channel) = <strong>5</strong> (Data Server) for input/output, or select the Data Server device in the program directory.</li>
-  <li>For DNC operation of large programs, select the data server as the DNC device and run directly from the Pi's folder.</li>
+  <li>For DNC operation of large programs, select the data server as the DNC device and run directly from the server's folder.</li>
   {% else %}
   <li>Parameter 20 (I/O channel) = <strong>9</strong> (embedded Ethernet).</li>
-  <li>In EDIT mode, program directory → <strong>[DEVICE]</strong> → <strong>[EMBED]</strong> (host) lists the Pi's folder. Read and punch programs from there.</li>
+  <li>In EDIT mode, program directory → <strong>[DEVICE]</strong> → <strong>[EMBED]</strong> (host) lists the server's folder. Read and punch programs from there.</li>
   {% endif %}
   <li>Power-cycle if the control asks. Screen and parameter names vary by series (0i-D/F, 30i/31i/32i); check the FANUC Ethernet manual.</li>
 </ol>
@@ -94,7 +94,7 @@
 <ol>
   <li><strong>Cable:</strong> a null modem. For XON/XOFF (Fanuc, Haas), wire TXD↔RXD and GND
     (adapter DB9 3→2, 2→3, 5→7 at a CNC DB25). Jumper RTS–CTS, and DTR–DSR–DCD, at <em>both</em> ends.
-    Without the CNC-side jumpers, a Fanuc stops with alarm 086 (DR signal off). See <span class="mono">docs/SERIAL-PORTS.md</span> for RTS/CTS wiring.</li>
+    Without the CNC-side jumpers, a Fanuc stops with alarm 086 (DR signal off). See <a href="https://github.com/FaceMill/punchtape/blob/main/docs/SERIAL-PORTS.md" rel="noopener">the serial ports guide</a> for RTS/CTS wiring.</li>
   {% if t == 'fanuc-rs232' %}
   <li><strong>Fanuc (0i/16i/18i/21i/30i):</strong> parameter 0020 = I/O channel (0). For channel 0:
     0101 bit 0 = 1 (2 stop bits), 0102 = 0 (RS-232 with DC1–DC4 codes), 0103 = baud (10 = 4800, 11 = 9600, 12 = 19200).
@@ -111,8 +111,8 @@ M30
 %</pre>
     <span class="mono">SEND</span> accepts an exact file name, a name without extension, a program number, or
     <span class="mono">NEWEST</span> for the most recently saved file in the machine's folder (handy when the office just dropped one in). Within the send delay
-    ({{ s.send_delay | round(1) }} s), switch the control to DNC/Remote/Tape mode and press Cycle Start. The Pi streams the file as the machine runs it.</li>
-  <li><strong>Save a program to the Pi:</strong> just punch it out. It lands in <span class="mono">{{ m.name }}/received/</span>
+    ({{ s.send_delay | round(1) }} s), switch the control to DNC/Remote/Tape mode and press Cycle Start. The server streams the file as the machine runs it.</li>
+  <li><strong>Save a program to the server:</strong> just punch it out. It lands in <span class="mono">{{ m.name }}/received/</span>
     as <span class="mono">O&lt;number&gt;_&lt;date-time&gt;.nc</span>.</li>
   <li><strong>Abort:</strong> reset the control and punch the call program again (the old send is dropped), or press Cancel send above.</li>
 </ol>

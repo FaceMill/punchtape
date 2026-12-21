@@ -110,7 +110,7 @@ def applied():
 
 
 page = c.get(BASE + "/settings").get_data(as_text=True)
-check("Switch the hotspot on" in page and "The Pi leaves its current Wi-Fi network" in page and "No internet" in page,
+check("Switch the hotspot on" in page and "The server leaves its current Wi-Fi network" in page and "No internet" in page,
       "settings page: hotspot form with warnings")
 saved_pw = config.load()["office"]["hotspot_password"]
 r = c.post(BASE + "/settings/hotspot/on", data={"csrf": csrf(), "ssid": "bench-test"}, follow_redirects=True)
