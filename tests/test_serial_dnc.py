@@ -2,7 +2,7 @@
 serial device server (192.168.50.40:4001 on lo)."""
 import glob, os, re, socket, threading, time
 from werkzeug.security import generate_password_hash
-from punchtape import config, create_app, events
+from punchtape import config, create_app, dnc_files, events
 from punchtape.serial_dnc import manager
 
 XON, XOFF = b"\x11", b"\x13"
@@ -147,6 +147,22 @@ check(st["countdown"] in (0, 1) and st["file"] == "O0042.NC", f"request found O0
 fanuc.wait_rx(len(small)); wait_state("fanuc3", {"idle"})
 check(bytes(fanuc.rx) == small, "file sent byte for byte, unmodified (LF kept)")
 check(any("Request received: SEND O0042" in e for e in last_events()), "request logged")
+
+# 1b. "(SEND NEWEST)" sends the file that arrived last; skipped types don't count.
+# A copy from Windows keeps its old modified date, so arrival (change time) decides, not mtime.
+open(f"{folder}/PART-A.NC", "ab").close(); time.sleep(0.05)
+open(f"{folder}/O0042.NC", "wb").write(small); time.sleep(0.05)
+os.utime(f"{folder}/O0042.NC", (1e9, 1e9))                      # "copied in" with a 2001 date
+open(f"{folder}/notes.bak", "wb").write(b"old")
+fanuc.clear()
+fanuc.punch(b"%\r\nO9999 (SEND NEWEST)\r\nM30\r\n%")
+st = wait_state("fanuc3", {"waiting"})
+check(st["file"] == "O0042.NC", f"SEND NEWEST picked the file copied in last (old date), not the skipped .bak: {st['file']}")
+check(any("Newest program is O0042.NC" in e for e in last_events()), "newest file named in the log")
+fanuc.wait_rx(len(small)); wait_state("fanuc3", {"idle"})
+open(f"{folder}/PART-A.NC", "wb").write(big)
+check(dnc_files.resolve_request({"program_dir": "fanuc3", "excluded_ext": "bak"}, "latest").endswith("PART-A.NC"),
+      "LATEST follows the change: PART-A.NC saved again is now newest")
 
 # 2. FANUC XOFF limit: <= 10 characters after XOFF
 fanuc.clear()

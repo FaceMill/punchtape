@@ -26,7 +26,7 @@
       <input type="hidden" name="csrf" value="{{ csrf }}"><button class="secondary">Restart port</button></form>
   </div>
   <p class="hint">The machine requests a program by punching a small program containing <span class="mono">(SEND O1234)</span>
-    (a file name, a name without extension, or a program number). After the send delay, the Pi streams the file.
+    (a file name, a name without extension, a program number, or <span class="mono">NEWEST</span> for the most recently saved file). After the send delay, the Pi streams the file.
     Anything else the machine punches is saved to <span class="mono">received/</span>. To abort, reset the control and call again,
     or press Cancel send.</p>
 </div>

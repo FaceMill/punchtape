@@ -109,7 +109,8 @@
 O9999 (SEND O1234)
 M30
 %</pre>
-    <span class="mono">SEND</span> accepts an exact file name, a name without extension, or a program number. Within the send delay
+    <span class="mono">SEND</span> accepts an exact file name, a name without extension, a program number, or
+    <span class="mono">NEWEST</span> for the most recently saved file in the machine's folder (handy when the office just dropped one in). Within the send delay
     ({{ s.send_delay | round(1) }} s), switch the control to DNC/Remote/Tape mode and press Cycle Start. The Pi streams the file as the machine runs it.</li>
   <li><strong>Save a program to the Pi:</strong> just punch it out. It lands in <span class="mono">{{ m.name }}/received/</span>
     as <span class="mono">O&lt;number&gt;_&lt;date-time&gt;.nc</span>.</li>

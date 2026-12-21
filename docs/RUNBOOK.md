@@ -36,6 +36,7 @@ login. **Office share:** `\\<server-name>\CNC`. Log in as **`CNC-FILES\<your use
   M30
   %
   ```
+  `(SEND NEWEST)` loads the file most recently saved to the machine's folder, whatever its name.
   Then switch to DNC / Remote / Tape and press **Cycle Start** before the countdown ends.
   The machine's page shows the countdown.
 - To **save a program to the server**, just punch it out.

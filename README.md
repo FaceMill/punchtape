@@ -239,7 +239,8 @@ using its setup sheet ([docs/cnc-client-setup.md](docs/cnc-client-setup.md)).
   M30
   %
   ```
-  then switch to DNC/Remote and press Cycle Start within the send delay. To save a
+  (or `(SEND NEWEST)` for the file most recently saved to the machine's folder), then switch to
+  DNC/Remote and press Cycle Start within the send delay. To save a
   program to the Pi, just punch it out. Abort by resetting and calling again, or press
   *Cancel send* on the machine's page.
 - **FOCAS machines:** on the machine's page, *Send to CNC* (tick *replace* to overwrite an

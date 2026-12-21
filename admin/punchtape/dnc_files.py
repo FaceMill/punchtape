@@ -13,6 +13,10 @@ DATA_ROOT = os.path.realpath(os.environ.get("CNC_SRV_DIR", "/srv/cnc"))
 # A received program containing "(SEND <name>)" is a request, not a program to save.
 REQUEST_RE = re.compile(rb"\(\s*SEND\s+([^)]+?)\s*\)", re.IGNORECASE)
 PROGRAM_NO_RE = re.compile(rb"^\s*[O:](\d+)", re.MULTILINE)
+# "(SEND NEWEST)" or "(SEND LATEST)": the file that most recently arrived in or changed in the
+# program folder. Uses the inode change time: a file copied in from Windows keeps its old
+# modified date, but its change time is when it landed on the server.
+NEWEST_NAMES = ("newest", "latest")
 
 
 def resolve_dir(rel: str) -> str:
@@ -58,7 +62,7 @@ def list_files(folder_rel: str, excluded: set[str] = frozenset()) -> list[dict]:
         if name.startswith(".") or not os.path.isfile(path) or is_excluded(name, excluded):
             continue
         st = os.stat(path)
-        out.append({"name": name, "size": st.st_size, "mtime": st.st_mtime})
+        out.append({"name": name, "size": st.st_size, "mtime": st.st_mtime, "ctime": st.st_ctime})
     return out
 
 
@@ -80,10 +84,12 @@ def find_request(data: bytes) -> str | None:
 def resolve_request(machine: dict, name: str) -> str:
     """Find the file a "(SEND name)" request refers to.
 
-    Tried in order: exact file name, file name without extension, then (for
-    names like O1234) the program number inside each file.
+    Tried in order: exact file name, file name without extension, NEWEST or
+    LATEST (the file that most recently arrived or changed), then (for names like O1234) the
+    program number inside each file.
     """
-    files = [f["name"] for f in list_programs(machine)]
+    programs = list_programs(machine)
+    files = [f["name"] for f in programs]
     folder = resolve_dir(machine["program_dir"])
     lname = name.lower()
 
@@ -96,6 +102,12 @@ def resolve_request(machine: dict, name: str) -> str:
         return os.path.join(folder, stem[0])
     if len(stem) > 1:
         raise LookupError(f"'{name}' matches several files: {', '.join(stem)}")
+
+    if lname in NEWEST_NAMES:
+        if not programs:
+            raise LookupError(f"No programs in {machine['program_dir'] or '/'} to send as {name}")
+        newest = max(programs, key=lambda f: (f["ctime"], f["name"].lower()))
+        return os.path.join(folder, newest["name"])
 
     m = re.fullmatch(r"[Oo:]?(\d+)", name)
     if m:

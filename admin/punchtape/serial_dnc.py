@@ -269,6 +269,8 @@ class MachineWorker(threading.Thread):
             except (LookupError, ValueError) as e:
                 self._event("error", str(e))
                 return
+            if name.lower() in files.NEWEST_NAMES and os.path.basename(path).lower() != name.lower():
+                self._event("info", f"Newest program is {os.path.basename(path)}")
             self._jobs.put((path, float(self.m["send_delay"]), "request"))
             return
         self._save_received(data)

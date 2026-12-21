@@ -157,7 +157,9 @@ M30
 %
 ```
 
-`SEND` accepts an exact file name, a name without extension, or a program number. Within the machine's
+`SEND` accepts an exact file name, a name without extension, a program number, or `NEWEST` (also
+`LATEST`) for the most recently saved file in the machine's folder, so one call program can load
+whatever the office dropped in last. Within the machine's
 send delay, switch the control to DNC/Remote/Tape mode and press Cycle Start. The Pi streams the file as it runs.
 
 - **Saving to the Pi:** punch out any other program. It's saved to `<machine>/received/O<number>_<date-time>.nc`.
