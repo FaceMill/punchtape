@@ -61,6 +61,7 @@ suite "admin web app"            "$ADMIN" "$INIT && timeout 300 python /tests/te
 suite "control types / protocols" "$ADMIN" "$LO $INIT && timeout 300 python /tests/test_protocols.py"
 suite "serial DNC (TCP)"         "$ADMIN" "$LO $INIT && timeout 300 python /tests/test_serial_dnc.py"
 suite "serial DNC (tty, 1 MB)"   "$ADMIN" "$INIT && timeout 900 python /tests/test_serial_tty.py"
+suite "serial adapter list"      "$ADMIN" "$INIT && timeout 300 python /tests/test_serial_ports.py"
 suite "FOCAS (admin side)"       "$ADMIN" "$INIT && timeout 300 python /tests/test_focas_admin.py"
 suite "review fixes"             "$ADMIN" "$INIT && timeout 300 python /tests/test_review_fixes.py"
 suite "recycle folders"          "$ADMIN" "$INIT && timeout 300 python /tests/test_recycle.py"

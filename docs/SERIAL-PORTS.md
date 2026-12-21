@@ -229,7 +229,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ls -l /dev/cnc-*
 ```
 
-The admin page lists `/dev/cnc-*` names first in the Serial port suggestions. Names must start with `cnc-` to be listed,
+The machine form's adapter list shows a `/dev/cnc-*` name first, ahead of by-id and by-path. Names must start with `cnc-` to be listed,
 but you can type any path.
 
 ## 5. Test the port on the host, before Docker
@@ -371,7 +371,7 @@ Tick **Enabled** again afterwards.
 
 | Field | What to enter |
 |---|---|
-| Serial port | Pick from the suggestions: `/dev/cnc-*`, `/dev/serial/by-id/*` or `/dev/serial/by-path/*`. Never `/dev/ttyUSBn`. |
+| Serial port | The form lists every USB serial adapter it can see, with its chip, serial number and any machine already using it. Plug the adapter in, press **Rescan**, then **Use** on the right one. That fills in its stable name: `/dev/cnc-*`, `/dev/serial/by-id/*` or `/dev/serial/by-path/*`. Never `/dev/ttyUSBn`. If the list says no adapters were found, the server can't see it: go back to [step 3a](#3a-plug-in-and-identify-the-adapter). |
 | Baud rate | Same as the control |
 | Data bits / Parity / Stop bits | Same as the control. ISO code is usually **7 data bits, even parity**. |
 | Flow control | **XON/XOFF** with Cable A. **RTS/CTS** only with Cable B and hardware handshake set on the control. |

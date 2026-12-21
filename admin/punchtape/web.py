@@ -20,7 +20,7 @@ from werkzeug.utils import secure_filename
 
 from . import config, system
 from .config import MACHINE_TYPES, PROTOCOLS, SERIAL_CHOICES, SERIAL_DEFAULTS
-from . import appearance, dnc_files, events, focas_client, logo, machine_status, monitor, recycle
+from . import appearance, dnc_files, events, focas_client, logo, machine_status, monitor, recycle, serial_ports
 from .serial_dnc import manager as dnc
 from .network import CONFIRM_SECONDS, HOTSPOT_CONFIRM_SECONDS, office_change
 from .ntlm import nt_hash
@@ -273,9 +273,17 @@ def available_ports():
 
 def form_context(site, m, new):
     return {"site": site, "m": m, "new": new, "ports": available_ports(),
+            "adapters": serial_ports.scan(site["machines"], m.get("name", "")),
             "serial": {**SERIAL_DEFAULTS, **m.get("serial", {})}, "serial_choices": SERIAL_CHOICES,
             "focas": config.normalize_focas(m.get("focas")),
             "focas_status_types": list(config.FOCAS_STATUS_TYPES)}
+
+
+@bp.get("/machines/serial-adapters")
+@login_required
+def serial_adapters():
+    """The machine form's Rescan button: USB serial adapters plugged in right now."""
+    return jsonify(serial_ports.scan(config.load()["machines"], request.args.get("machine", "")))
 
 
 @bp.get("/machines")

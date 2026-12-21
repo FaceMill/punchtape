@@ -31,7 +31,7 @@
     <div data-show="serial">
       <label for="serial_transport">Serial connection</label>
       <select id="serial_transport" name="serial_transport">
-        <option value="usb" {{ 'selected' if serial.transport == 'usb' }}>USB-to-RS-232 adapter plugged into the Pi</option>
+        <option value="usb" {{ 'selected' if serial.transport == 'usb' }}>USB-to-RS-232 adapter plugged into this server</option>
         <option value="tcp" {{ 'selected' if serial.transport == 'tcp' }}>Serial device server on the CNC network (e.g. Moxa NPort, raw TCP)</option>
       </select>
 
@@ -40,9 +40,14 @@
         <input type="text" id="serial_device" name="serial_device" value="{{ serial.device }}" list="ports"
                placeholder="/dev/serial/by-id/...">
         <datalist id="ports">{% for p in ports %}<option value="{{ p }}">{% endfor %}</datalist>
-        <div class="hint">{{ ports | length }} port(s) detected. Prefer <span class="mono">/dev/serial/by-id/...</span>
-          (or a <span class="mono">/dev/cnc-*</span> udev name) so the port stays the same after a reboot or replug.
-          FTDI-chip adapters are the most reliable for DNC.</div>
+        <div class="actions" style="margin-top:8px;align-items:center">
+          <button type="button" class="secondary" id="adapters-rescan">Rescan</button>
+          <span class="hint" id="adapters-summary" style="margin:0"></span>
+        </div>
+        <table id="adapters" style="margin-top:6px"></table>
+        <div class="hint">Plug the adapter into this server, press Rescan, then <em>Use</em> it. The stable name
+          (<span class="mono">/dev/serial/by-id/...</span> or a <span class="mono">/dev/cnc-*</span> udev name) is
+          filled in, so the port stays the same after a reboot or replug. FTDI-chip adapters are the most reliable for DNC.</div>
       </div>
       <label><input type="checkbox" name="serial_enabled" {{ 'checked' if serial.enabled }}> Enabled (listen on the port)</label>
     </div>
@@ -193,6 +198,53 @@
   }
   type.addEventListener("change", update);
   transport.addEventListener("change", update);
+
+  // USB serial adapters: the list, Rescan and Use (built with textContent only)
+  const device = document.getElementById("serial_device");
+  const table = document.getElementById("adapters");
+  const summary = document.getElementById("adapters-summary");
+  const rescan = document.getElementById("adapters-rescan");
+  const scanUrl = {{ url_for('web.serial_adapters', machine=m.name) | tojson }};
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  let lastList = {{ adapters | tojson }};
+  function showAdapters(list) {
+    lastList = list;
+    table.replaceChildren();
+    summary.textContent = list.length
+      ? list.length + " USB serial adapter" + (list.length === 1 ? "" : "s") + " found."
+      : "No USB serial adapters found. Plug one in and press Rescan. If it still doesn't appear, the server " +
+        "can't see it: check it with dmesg (see SERIAL-PORTS.md, step 3).";
+    list.forEach(a => {
+      const tr = el("tr");
+      const use = el("button", a.path === device.value ? "Selected" : "Use", "secondary");
+      use.type = "button";
+      use.disabled = a.path === device.value;
+      use.addEventListener("click", () => { device.value = a.path; showAdapters(list); });
+      const td1 = el("td"); td1.style.width = "1%"; td1.appendChild(use);
+      const td2 = el("td");
+      td2.appendChild(el("div", a.path, "mono"));
+      const what = [a.chip, a.description, a.serial && "serial " + a.serial, a.tty.replace("/dev/", "")].filter(Boolean);
+      td2.appendChild(el("div", what.join(" · "), "hint"));
+      a.used_by.forEach(u => td2.appendChild(el("span", "already used by " + u, "pill bad")));
+      a.warnings.forEach(w => td2.appendChild(el("div", w, "hint pill warn")));
+      tr.append(td1, td2);
+      table.appendChild(tr);
+    });
+  }
+  rescan.addEventListener("click", () => {
+    rescan.disabled = true;
+    summary.textContent = "Scanning...";
+    fetch(scanUrl).then(r => r.json()).then(showAdapters)
+      .catch(() => { summary.textContent = "Rescan failed: reload the page."; })
+      .finally(() => { rescan.disabled = false; });
+  });
+  device.addEventListener("input", () => showAdapters(lastList));
+  showAdapters(lastList);
   focasStatus.addEventListener("change", update);
   update();
 })();

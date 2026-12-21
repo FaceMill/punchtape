@@ -42,6 +42,12 @@ with sync_playwright() as p:
     page.select_option("#type", "fanuc-rs232")
     page.select_option("#serial_transport", "usb")
     check(visible("#serial_device") and not visible("#ip") and not visible("#password"), "RS-232 + USB: port shown, IP/password hidden")
+    check(visible("#adapters-rescan") and "No USB serial adapters found" in page.locator("#adapters-summary").inner_text(),
+          "USB: adapter list shown, says none found (no adapters in the demo)")
+    page.locator("#adapters-summary").evaluate("e => e.textContent = ''")
+    page.click("#adapters-rescan")
+    expect(page.locator("#adapters-summary")).to_have_text(re.compile("No USB serial adapters found"), timeout=5000)
+    check(True, "Rescan fetches the list again and fills in the summary")
     page.select_option("#serial_transport", "tcp")
     check(visible("#ip") and visible("#serial_tcp_port") and not visible("#serial_device"), "RS-232 + device server: IP and TCP port shown")
     check("Device server IP" in page.locator("#ip-label").inner_text(), "IP label changes for a device server")
