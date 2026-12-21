@@ -6,7 +6,7 @@
 # `script` gives the run a real pseudo-terminal, as an SSH session does.
 set -u
 # A writable copy: with no terminal, the script reads and writes config/.
-rm -rf /tmp/proj && mkdir -p /tmp/proj/config && cp -r /project/host /tmp/proj/
+rm -rf /tmp/proj && mkdir -p /tmp/proj/config && cp -R /project/host /tmp/proj/
 RESET=/tmp/proj/host/reset-admin-password.sh
 fails=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }

@@ -35,7 +35,15 @@ suite() {  # name, extra docker args, command
 echo "== Build images"
 FOCAS_PLATFORM=linux/arm/v7 "$PROJECT/host/build-images.sh" admin samba ftp focas >/dev/null || exit 1   # as host/install.sh builds
 # The same image for PCs (FANUC's x86-64 and 32-bit x86 builds), run under emulation here
-for p in amd64 386; do docker build --pull --network host --platform "linux/$p" -t "local/punchtape-focas:$p" "$PROJECT/focas" >/dev/null || exit 1; done   # not -q: it hides why a build failed
+# CI sets FOCAS_BUILDER (a docker-container BuildKit builder) and FOCAS_386_SECCOMP=unconfined: GitHub's
+# runner blocks socket() for 32-bit x86 under Docker's built-in seccomp profile, see .github/workflows/tests.yml.
+for p in amd64 386; do
+    if [ -n "${FOCAS_BUILDER:-}" ]; then
+        docker buildx build --builder "$FOCAS_BUILDER" --load --pull --platform "linux/$p" -t "local/punchtape-focas:$p" "$PROJECT/focas" >/dev/null || exit 1
+    else
+        docker build --pull --network host --platform "linux/$p" -t "local/punchtape-focas:$p" "$PROJECT/focas" >/dev/null || exit 1   # not -q: it hides why a build failed
+    fi
+done
 
 echo "== Static checks"
 ruff_out=$(docker run --rm -v "$PROJECT":/src:ro python:3.12-slim sh -c \
@@ -95,7 +103,7 @@ for v in debian:bookworm debian:trixie ubuntu:26.04; do
 done
 suite "FOCAS bridge (32-bit ARM)" "--platform linux/arm/v7 -e PYTHONPATH=/app -v $T:/tests:ro local/punchtape-focas" "timeout 300 python /tests/test_focas_bridge.py"
 suite "FOCAS bridge (x86-64)"    "--platform linux/amd64 -e PYTHONPATH=/app -v $T:/tests:ro local/punchtape-focas:amd64" "timeout 300 python /tests/test_focas_bridge.py"
-suite "FOCAS bridge (32-bit x86)" "--platform linux/386 -e PYTHONPATH=/app -v $T:/tests:ro local/punchtape-focas:386" "timeout 300 python /tests/test_focas_bridge.py"
+suite "FOCAS bridge (32-bit x86)" "--platform linux/386 ${FOCAS_386_SECCOMP:+--security-opt seccomp=$FOCAS_386_SECCOMP} -e PYTHONPATH=/app -v $T:/tests:ro local/punchtape-focas:386" "timeout 300 python /tests/test_focas_bridge.py"
 echo "== FOCAS image refuses CPUs FANUC has no library for"
 if ! arm64_out=$(docker build --network host --platform linux/arm64 "$PROJECT/focas" 2>&1) \
     && grep -q "FANUC has no FOCAS library for 'arm64'" <<<"$arm64_out"; then
@@ -133,7 +141,9 @@ docker run -d --name punchtape-test-demo --cap-add NET_ADMIN -p 127.0.0.1:18443:
     -v "$SCRATCH/demo/tls":/tls:ro -v "$T/demo":/demo:ro local/punchtape-admin sh -c \
     'ip addr add 192.168.50.40/32 dev lo && (python /demo/fake_fanuc.py &) && (python /demo/fake_focas.py &) && sleep 1 && exec gunicorn --workers 1 --threads 8 --bind 0.0.0.0:8443 --certfile /tls/cert.pem --keyfile /tls/key.pem "punchtape:create_app()"' >/dev/null
 sleep 6
-suite "browser UI + JavaScript" "--add-host host.docker.internal:host-gateway -e BASE=https://host.docker.internal:18443 -v $T:/tests:ro -v $SCRATCH/shots:/shots mcr.microsoft.com/playwright/python:v1.48.0-jammy" \
+# Shares the demo container's network: on Linux, host.docker.internal is the bridge address, where
+# the demo (published on 127.0.0.1 only) isn't listening.
+suite "browser UI + JavaScript" "--network container:punchtape-test-demo -e BASE=https://localhost:8443 -v $T:/tests:ro -v $SCRATCH/shots:/shots mcr.microsoft.com/playwright/python:v1.48.0-jammy" \
     "pip install -q playwright==1.48.0 2>/dev/null; python /tests/test_browser.py"
 
 if [ "${1:-}" = "--fullstack" ]; then
@@ -147,4 +157,4 @@ fi
 
 echo; echo "================ SUMMARY ================"
 printf '%s\n' "${RESULTS[@]}"
-! printf '%s\n' "${RESULTS[@]}" | grep -q "FAIL"
+! grep -q "FAIL" <<<"$(printf '%s\n' "${RESULTS[@]}")"

@@ -122,7 +122,7 @@ recycle_stamp() {   # deleted over SMB1 3 s after upload: ctime (deletion) must 
     pi 'f=/srv/cnc/haas1/.recycle/RCY.NC; [ $(( $(stat -c %Z $f) - $(stat -c %Y $f) )) -ge 2 ]'
 }
 empty_now() {
-    $A post path=/settings/recycle/empty | grep -q 'Recycle folders emptied' && ! pi 'ls /srv/cnc/haas1/.recycle/RCY.NC' 2>/dev/null
+    grep -q 'Recycle folders emptied' <<<"$($A post path=/settings/recycle/empty)" && ! pi 'ls /srv/cnc/haas1/.recycle/RCY.NC' 2>/dev/null
 }
 t "Samba recycle stamps the deletion time (counts toward the 60 days)" recycle_stamp
 t "Empty now (admin) clears Samba's recycle folders" empty_now

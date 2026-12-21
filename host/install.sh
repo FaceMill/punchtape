@@ -66,7 +66,7 @@ hotspot)
     HOTSPOT_PASSWORD=${HOTSPOT_PASSWORD:-$(tr -dc 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789' </dev/urandom | head -c 12)}
     # Switching it on ends an SSH session over the Wi-Fi (not when it's already on as is).
     if [ -n "${SSH_CONNECTION:-}" ] && [ "${HOTSPOT_OVER_SSH:-}" != 1 ] \
-        && ! ./host/setup-hotspot.sh status 2>/dev/null | grep -qF "($HOTSPOT_SSID, active)"; then
+        && ! grep -qF "($HOTSPOT_SSID, active)" <<<"$(./host/setup-hotspot.sh status 2>/dev/null)"; then
         echo "OFFICE_MODE=hotspot turns $OFFICE_IF into an access point at the end, which ends an SSH" >&2
         echo "session over it (and the installer with it). Run the installer on the Pi's own screen and" >&2
         echo "keyboard, or set HOTSPOT_OVER_SSH=1 if you're connected another way (e.g. a cable)." >&2

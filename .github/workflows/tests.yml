@@ -27,6 +27,17 @@ jobs:
       - name: Enable cross-architecture builds
         uses: docker/setup-qemu-action@v4
 
+      # GitHub's runner (Docker 29, kernel 7.0) blocks socket() in 32-bit x86 containers under
+      # Docker's built-in seccomp profile ("Function not implemented"), BuildKit's included, so the
+      # 32-bit x86 FOCAS image can't fetch its library and its bridge can't connect. Runner only:
+      # build the FOCAS images in a separate BuildKit container, which isn't affected, and run the
+      # 32-bit x86 bridge test without the seccomp profile. Real installs are unchanged.
+      - name: Work around the runner's 32-bit x86 seccomp bug
+        run: |
+          docker buildx create --name focas-ci --driver docker-container >/dev/null
+          echo "FOCAS_BUILDER=focas-ci" >> "$GITHUB_ENV"
+          echo "FOCAS_386_SECCOMP=unconfined" >> "$GITHUB_ENV"
+
       - name: Run the suite
         run: ./tests/run_all.sh
 

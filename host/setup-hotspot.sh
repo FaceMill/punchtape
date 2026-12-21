@@ -103,7 +103,7 @@ off)
     ;;
 status)
     if exists office-net && is_ap office-net; then
-        echo "Setup hotspot: on ($(nmcli -g 802-11-wireless.ssid connection show office-net), $(active_on "$OFFICE_IF" | grep -qx office-net && echo active || echo not active))"
+        echo "Setup hotspot: on ($(nmcli -g 802-11-wireless.ssid connection show office-net), $(grep -qx office-net <<<"$(active_on "$OFFICE_IF")" && echo active || echo not active))"
     else
         echo "Setup hotspot: off"
     fi
